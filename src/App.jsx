@@ -1,5 +1,5 @@
 import { Routes, Route } from "react-router-dom";
-
+import Login from "./components/Login";
 import About from "./components/About";
 import Navbar from "./components/Navbar";
 import Hero from "./components/Hero";
@@ -26,6 +26,7 @@ function App() {
 
       <main>
         <Routes>
+          <Route path="/login" element={<Login />} />
           <Route path="/" element={<Home />} />
           <Route path="/about" element={<About />} />
           <Route
