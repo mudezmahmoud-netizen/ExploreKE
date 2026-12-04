@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   Compass,
   ArrowLeft,
@@ -9,18 +9,65 @@ import {
   Smartphone,
 } from "lucide-react";
 
+import {
+  signInWithEmailAndPassword,
+  setPersistence,
+  browserLocalPersistence,
+  browserSessionPersistence,
+} from "firebase/auth";
+
+import { auth } from "../firebase";
+
 function Login() {
+  const navigate = useNavigate();
+
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [message, setMessage] = useState("");
+  const [loading, setLoading] = useState(false);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
 
-    // Firebase authentication will be connected here.
-    setMessage(
-      "Your login form is ready. Authentication is not connected yet.",
-    );
+    setLoading(true);
+    setMessage("");
+
+    try {
+      // Remember the user or use session-only persistence
+      await setPersistence(
+        auth,
+        rememberMe ? browserLocalPersistence : browserSessionPersistence,
+      );
+
+      // Sign in with Firebase
+      await signInWithEmailAndPassword(auth, email, password);
+
+      setMessage("Login successful!");
+
+      // Redirect after successful login
+      navigate("/");
+    } catch (error) {
+      switch (error.code) {
+        case "auth/invalid-credential":
+          setMessage("Incorrect email or password.");
+          break;
+        case "auth/invalid-email":
+          setMessage("Please enter a valid email address.");
+          break;
+        case "auth/too-many-requests":
+          setMessage("Too many attempts. Please try again later.");
+          break;
+        case "auth/network-request-failed":
+          setMessage("Network error. Check your internet connection.");
+          break;
+        default:
+          setMessage("Unable to sign in. Please try again.");
+      }
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -32,7 +79,6 @@ function Login() {
             <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#00515A] text-white">
               <Compass size={20} />
             </span>
-
             <span className="font-serif text-xl font-bold">ExploreKE</span>
           </Link>
 
@@ -80,6 +126,8 @@ function Login() {
                 id="login-email"
                 type="email"
                 required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
                 placeholder="amina@example.co.ke"
                 className="w-full rounded-lg border border-[#BEC8CA] bg-white px-4 py-3 text-sm outline-none transition focus:border-[#00515A] focus:ring-2 focus:ring-[#00515A]/20"
               />
@@ -108,6 +156,8 @@ function Login() {
                   id="login-password"
                   type={showPassword ? "text" : "password"}
                   required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
                   placeholder="Enter your password"
                   className="w-full rounded-lg border border-[#BEC8CA] bg-white px-4 py-3 pr-12 text-sm outline-none transition focus:border-[#00515A] focus:ring-2 focus:ring-[#00515A]/20"
                 />
@@ -150,9 +200,10 @@ function Login() {
             {/* Submit */}
             <button
               type="submit"
-              className="flex w-full items-center justify-center rounded-full bg-[#00515A] px-6 py-3 font-semibold text-white transition hover:bg-[#0F6B75]"
+              disabled={loading}
+              className="flex w-full items-center justify-center rounded-full bg-[#00515A] px-6 py-3 font-semibold text-white transition hover:bg-[#0F6B75] disabled:cursor-not-allowed disabled:opacity-60"
             >
-              Sign in to ExploreKE
+              {loading ? "Signing in..." : "Sign in to ExploreKE"}
             </button>
           </form>
 
