@@ -5,7 +5,7 @@ import { auth, db } from "../firebase";
 
 import {
   collection,
-  collectionGroup, 
+  collectionGroup,
   getDocs,
   doc,
   updateDoc,
@@ -19,6 +19,10 @@ import {
   LogOut,
   Mail,
   UserCircle,
+  X,
+  MapPin,
+  CalendarDays,
+  Heart,
 } from "lucide-react";
 
 function AdminDashboard() {
@@ -36,6 +40,12 @@ function AdminDashboard() {
   const [customers, setCustomers] = useState([]);
   const [customersLoading, setCustomersLoading] = useState(true);
   const [customersError, setCustomersError] = useState("");
+
+  // Customer details states
+  const [selectedCustomer, setSelectedCustomer] = useState(null);
+  const [savedAccommodations, setSavedAccommodations] = useState([]);
+  const [savedLoading, setSavedLoading] = useState(false);
+  const [savedError, setSavedError] = useState("");
 
   // Verify administrator access
   useEffect(() => {
@@ -133,9 +143,7 @@ function AdminDashboard() {
 
   // Confirm or reject a booking
   const handleBookingStatus = async (booking, newStatus) => {
-    if (booking.status !== "pending") {
-      return;
-    }
+    if (booking.status !== "pending") return;
 
     if (!booking.customerUid) {
       alert("Unable to identify the customer for this booking.");
@@ -177,10 +185,67 @@ function AdminDashboard() {
     }
   };
 
-  // Show loading while checking administrator access
+  // Format registration date
+  const formatDate = (timestamp) => {
+    if (!timestamp) return "Not available";
+
+    const date = timestamp.toDate ? timestamp.toDate() : new Date(timestamp);
+
+    if (Number.isNaN(date.getTime())) return "Not available";
+
+    return date.toLocaleDateString();
+  };
+
+  // Get customer booking count
+  const getCustomerBookingCount = (customerUid) => {
+    return bookings.filter((booking) => booking.customerUid === customerUid)
+      .length;
+  };
+
+  // View customer details
+  const handleViewCustomer = async (customer) => {
+    setSelectedCustomer(customer);
+    setSavedAccommodations([]);
+    setSavedError("");
+    setSavedLoading(true);
+
+    try {
+      const savedRef = collection(
+        db,
+        "users",
+        customer.id,
+        "savedAccommodations",
+      );
+
+      const snapshot = await getDocs(savedRef);
+
+      const savedList = snapshot.docs.map((savedDoc) => ({
+        id: savedDoc.id,
+        ...savedDoc.data(),
+      }));
+
+      setSavedAccommodations(savedList);
+    } catch (error) {
+      console.error("Saved accommodations error:", error);
+      setSavedError("Unable to load saved accommodations.");
+    } finally {
+      setSavedLoading(false);
+    }
+  };
+
+  // Close customer details
+  const closeCustomerDetails = () => {
+    setSelectedCustomer(null);
+    setSavedAccommodations([]);
+    setSavedError("");
+  };
+
+  // Loading administrator access
   if (checking) {
     return (
-      <div className="p-10 text-center">Checking administrator access...</div>
+      <div className="p-10 text-center text-[#00515A]">
+        Checking administrator access...
+      </div>
     );
   }
 
@@ -205,25 +270,12 @@ function AdminDashboard() {
     (booking) => booking.status === "cancelled",
   ).length;
 
-  // Get the number of bookings belonging to each customer
-  const getCustomerBookingCount = (customerUid) => {
-    return bookings.filter((booking) => booking.customerUid === customerUid)
-      .length;
-  };
-
-  // Format registration date
-  const formatDate = (timestamp) => {
-    if (!timestamp) return "Not available";
-
-    const date = timestamp.toDate ? timestamp.toDate() : new Date(timestamp);
-
-    if (Number.isNaN(date.getTime())) return "Not available";
-
-    return date.toLocaleDateString();
-  };
+  const customerBookings = selectedCustomer
+    ? bookings.filter((booking) => booking.customerUid === selectedCustomer.id)
+    : [];
 
   return (
-    <div className="min-h-screen bg-[#F5FAFA] p-6">
+    <div className="min-h-screen bg-[#F5FAFA] p-4 sm:p-6">
       {/* Header */}
       <header className="mb-8 flex flex-wrap items-center justify-between gap-4">
         <div>
@@ -242,7 +294,7 @@ function AdminDashboard() {
 
         <button
           onClick={() => signOut(auth)}
-          className="flex items-center gap-2 rounded-full bg-[#00515A] px-5 py-3 text-sm font-semibold text-white hover:bg-[#0F6B75]"
+          className="flex items-center gap-2 rounded-full bg-[#00515A] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#0F6B75]"
         >
           <LogOut size={17} />
           Sign out
@@ -253,7 +305,6 @@ function AdminDashboard() {
       <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-xl border border-[#DEE3E3] bg-white p-6 shadow-sm">
           <CalendarCheck className="mb-4 text-[#00515A]" size={28} />
-
           <p className="text-sm text-gray-500">Total Bookings</p>
 
           <h2 className="mt-2 text-3xl font-bold text-[#00515A]">
@@ -263,7 +314,6 @@ function AdminDashboard() {
 
         <div className="rounded-xl border border-[#DEE3E3] bg-white p-6 shadow-sm">
           <LayoutDashboard className="mb-4 text-amber-500" size={28} />
-
           <p className="text-sm text-gray-500">Pending Bookings</p>
 
           <h2 className="mt-2 text-3xl font-bold text-amber-600">
@@ -273,7 +323,6 @@ function AdminDashboard() {
 
         <div className="rounded-xl border border-[#DEE3E3] bg-white p-6 shadow-sm">
           <CalendarCheck className="mb-4 text-green-600" size={28} />
-
           <p className="text-sm text-gray-500">Confirmed Bookings</p>
 
           <h2 className="mt-2 text-3xl font-bold text-green-600">
@@ -283,7 +332,6 @@ function AdminDashboard() {
 
         <div className="rounded-xl border border-[#DEE3E3] bg-white p-6 shadow-sm">
           <Users className="mb-4 text-red-500" size={28} />
-
           <p className="text-sm text-gray-500">Cancelled Bookings</p>
 
           <h2 className="mt-2 text-3xl font-bold text-red-600">
@@ -332,7 +380,7 @@ function AdminDashboard() {
 
         {!customersLoading && !customersError && customers.length > 0 && (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[750px] text-left">
+            <table className="w-full min-w-[850px] text-left">
               <thead>
                 <tr className="border-b border-gray-200 bg-[#F5FAFA] text-sm text-gray-600">
                   <th className="px-4 py-4">Customer</th>
@@ -340,6 +388,7 @@ function AdminDashboard() {
                   <th className="px-4 py-4">Registration Date</th>
                   <th className="px-4 py-4">Bookings</th>
                   <th className="px-4 py-4">Account Type</th>
+                  <th className="px-4 py-4">Actions</th>
                 </tr>
               </thead>
 
@@ -382,6 +431,15 @@ function AdminDashboard() {
                       <span className="rounded-full bg-green-100 px-3 py-1 text-xs font-semibold text-green-700">
                         Customer
                       </span>
+                    </td>
+
+                    <td className="px-4 py-4">
+                      <button
+                        onClick={() => handleViewCustomer(customer)}
+                        className="rounded-lg bg-[#00515A] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#0F6B75]"
+                      >
+                        View Details
+                      </button>
                     </td>
                   </tr>
                 ))}
@@ -517,6 +575,230 @@ function AdminDashboard() {
       >
         Return to ExploreKE homepage
       </Link>
+
+      {/* Customer Details Modal */}
+      {selectedCustomer && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={closeCustomerDetails}
+        >
+          <div
+            className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Modal Header */}
+            <div className="flex items-center justify-between gap-4 border-b border-gray-200 pb-5">
+              <div>
+                <p className="text-sm font-semibold text-[#A23E18]">
+                  ExploreKE Customer
+                </p>
+
+                <h2 className="mt-1 text-2xl font-bold text-[#00515A]">
+                  Customer Details
+                </h2>
+              </div>
+
+              <button
+                onClick={closeCustomerDetails}
+                aria-label="Close customer details"
+                className="rounded-full p-2 text-gray-500 hover:bg-gray-100"
+              >
+                <X size={22} />
+              </button>
+            </div>
+
+            {/* Customer Profile */}
+            <section className="mt-6 rounded-xl bg-[#F5FAFA] p-5">
+              <div className="flex items-center gap-4">
+                <div className="flex h-14 w-14 items-center justify-center rounded-full bg-[#00515A] text-white">
+                  <UserCircle size={32} />
+                </div>
+
+                <div>
+                  <h3 className="text-xl font-bold text-[#00515A]">
+                    {selectedCustomer.fullName || "Unnamed Customer"}
+                  </h3>
+
+                  <p className="text-sm text-gray-500">
+                    {selectedCustomer.email}
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-5 grid gap-4 sm:grid-cols-2">
+                <div>
+                  <p className="text-xs text-gray-500">Customer ID</p>
+
+                  <p className="mt-1 break-all text-sm font-medium">
+                    {selectedCustomer.id}
+                  </p>
+                </div>
+
+                <div>
+                  <p className="text-xs text-gray-500">Account Type</p>
+
+                  <p className="mt-1 text-sm font-medium">Customer</p>
+                </div>
+
+                <div>
+                  <p className="text-xs text-gray-500">Registration Date</p>
+
+                  <p className="mt-1 text-sm font-medium">
+                    {formatDate(selectedCustomer.createdAt)}
+                  </p>
+                </div>
+
+                <div>
+                  <p className="text-xs text-gray-500">Total Bookings</p>
+
+                  <p className="mt-1 text-sm font-medium">
+                    {customerBookings.length}
+                  </p>
+                </div>
+              </div>
+            </section>
+
+            {/* Booking History */}
+            <section className="mt-7">
+              <h3 className="text-lg font-bold text-[#00515A]">
+                Booking History
+              </h3>
+
+              {customerBookings.length === 0 ? (
+                <p className="mt-4 text-sm text-gray-500">
+                  This customer has not made any bookings.
+                </p>
+              ) : (
+                <div className="mt-4 space-y-3">
+                  {customerBookings.map((booking) => (
+                    <div
+                      key={booking.id}
+                      className="rounded-xl border border-gray-200 p-4"
+                    >
+                      <div className="flex flex-wrap justify-between gap-3">
+                        <div>
+                          <h4 className="font-semibold text-[#00515A]">
+                            {booking.accommodationName || "Accommodation"}
+                          </h4>
+
+                          <p className="mt-1 flex items-center gap-1 text-sm text-gray-500">
+                            <MapPin size={14} />
+                            {booking.location || "Location unavailable"}
+                          </p>
+                        </div>
+
+                        <span
+                          className={`h-fit rounded-full px-3 py-1 text-xs font-semibold ${
+                            booking.status === "confirmed"
+                              ? "bg-green-100 text-green-700"
+                              : booking.status === "cancelled"
+                                ? "bg-red-100 text-red-700"
+                                : "bg-amber-100 text-amber-700"
+                          }`}
+                        >
+                          {booking.status || "pending"}
+                        </span>
+                      </div>
+
+                      <div className="mt-3 grid gap-2 text-sm text-gray-600 sm:grid-cols-2">
+                        <p>
+                          <CalendarDays size={14} className="mr-1 inline" />
+                          <strong>Check-in:</strong> {booking.checkIn || "N/A"}
+                        </p>
+
+                        <p>
+                          <CalendarDays size={14} className="mr-1 inline" />
+                          <strong>Check-out:</strong>{" "}
+                          {booking.checkOut || "N/A"}
+                        </p>
+
+                        <p>
+                          <strong>Guests:</strong> {booking.guests ?? "N/A"}
+                        </p>
+
+                        <p>
+                          <strong>Nights:</strong> {booking.nights ?? "N/A"}
+                        </p>
+
+                        <p className="sm:col-span-2">
+                          <strong>Total:</strong> KES{" "}
+                          {Number(booking.totalPrice || 0).toLocaleString()}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            {/* Saved Accommodations */}
+            <section className="mt-7">
+              <h3 className="flex items-center gap-2 text-lg font-bold text-[#00515A]">
+                <Heart size={19} />
+                Saved Accommodations
+              </h3>
+
+              {savedLoading && (
+                <p className="mt-4 text-sm text-gray-500">
+                  Loading saved accommodations...
+                </p>
+              )}
+
+              {savedError && (
+                <p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-600">
+                  {savedError}
+                </p>
+              )}
+
+              {!savedLoading &&
+                !savedError &&
+                savedAccommodations.length === 0 && (
+                  <p className="mt-4 text-sm text-gray-500">
+                    This customer has no saved accommodations.
+                  </p>
+                )}
+
+              {!savedLoading && savedAccommodations.length > 0 && (
+                <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                  {savedAccommodations.map((stay) => (
+                    <div
+                      key={stay.id}
+                      className="rounded-xl border border-gray-200 p-4"
+                    >
+                      <h4 className="font-semibold text-[#00515A]">
+                        {stay.name ||
+                          stay.accommodationName ||
+                          "Saved Accommodation"}
+                      </h4>
+
+                      <p className="mt-1 flex items-center gap-1 text-sm text-gray-500">
+                        <MapPin size={14} />
+                        {stay.location || "Location unavailable"}
+                      </p>
+
+                      {stay.price != null && (
+                        <p className="mt-2 text-sm font-semibold">
+                          KES {Number(stay.price).toLocaleString()}
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            {/* Modal Footer */}
+            <div className="mt-7 border-t border-gray-200 pt-5 text-right">
+              <button
+                onClick={closeCustomerDetails}
+                className="rounded-full bg-[#00515A] px-6 py-3 text-sm font-semibold text-white transition hover:bg-[#0F6B75]"
+              >
+                Close Details
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
