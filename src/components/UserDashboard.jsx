@@ -51,6 +51,10 @@ function UserDashboard() {
   const [savedLoading, setSavedLoading] = useState(true);
   const [savedError, setSavedError] = useState("");
   const [removingId, setRemovingId] = useState(null);
+  // Customer bookings
+  const [bookings, setBookings] = useState([]);
+  const [bookingsLoading, setBookingsLoading] = useState(true);
+  const [bookingsError, setBookingsError] = useState("");
 
   // Monitor authentication
   useEffect(() => {
@@ -110,6 +114,55 @@ function UserDashboard() {
     };
 
     loadSavedDestinations();
+
+    return () => {
+      active = false;
+    };
+  }, [user]);
+  // Load customer bookings from Firestore
+  useEffect(() => {
+    let active = true;
+
+    const loadBookings = async () => {
+      if (!user) {
+        setBookings([]);
+        setBookingsLoading(false);
+        return;
+      }
+
+      setBookingsLoading(true);
+      setBookingsError("");
+
+      try {
+        const bookingsRef = collection(db, "users", user.uid, "bookings");
+
+        const snapshot = await getDocs(bookingsRef);
+
+        if (active) {
+          const customerBookings = snapshot.docs.map((item) => ({
+            id: item.id,
+            ...item.data(),
+          }));
+
+          setBookings(
+            customerBookings.sort(
+              (a, b) =>
+                (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0),
+            ),
+          );
+        }
+      } catch (error) {
+        console.error("Error loading bookings:", error);
+
+        if (active) {
+          setBookingsError("Unable to load your bookings. Please try again.");
+        }
+      } finally {
+        if (active) setBookingsLoading(false);
+      }
+    };
+
+    loadBookings();
 
     return () => {
       active = false;
@@ -321,7 +374,7 @@ function UserDashboard() {
                   },
                   {
                     title: "My Bookings",
-                    value: "0",
+                    value: bookingsLoading ? "..." : bookings.length,
                     icon: CalendarCheck,
                   },
                   {
@@ -511,25 +564,177 @@ function UserDashboard() {
 
           {/* MY BOOKINGS */}
           {activeSection === "My Bookings" && (
-            <div className="rounded-xl border border-[#DEE3E3] bg-white p-8 text-center">
-              <CalendarCheck size={40} className="mx-auto text-[#00515A]" />
+            <div>
+              <div className="mb-6">
+                <h2 className="font-serif text-2xl font-bold">Your bookings</h2>
 
-              <h2 className="mt-4 font-serif text-2xl font-bold">
-                Your bookings
-              </h2>
+                <p className="mt-2 text-sm text-gray-500">
+                  Manage and track your accommodation reservations.
+                </p>
+              </div>
 
-              <p className="mx-auto mt-2 max-w-md text-sm text-gray-500">
-                You don't have any bookings yet. Your travel reservations will
-                appear here.
-              </p>
+              {bookingsLoading ? (
+                <div className="rounded-xl border border-[#DEE3E3] bg-white p-10 text-center">
+                  <p className="text-sm text-[#00515A]">
+                    Loading your bookings...
+                  </p>
+                </div>
+              ) : bookingsError ? (
+                <div className="rounded-xl border border-red-200 bg-white p-8 text-center">
+                  <p className="text-sm text-red-600">{bookingsError}</p>
+                </div>
+              ) : bookings.length === 0 ? (
+                <div className="rounded-xl border border-[#DEE3E3] bg-white p-8 text-center">
+                  <CalendarCheck size={40} className="mx-auto text-[#00515A]" />
 
-              <Link
-                to="/"
-                className="mt-6 inline-flex items-center gap-2 rounded-full bg-[#00515A] px-6 py-3 text-sm font-semibold text-white hover:bg-[#0F6B75]"
-              >
-                Start exploring
-                <ArrowRight size={17} />
-              </Link>
+                  <h2 className="mt-4 font-serif text-2xl font-bold">
+                    No bookings yet
+                  </h2>
+
+                  <p className="mx-auto mt-2 max-w-md text-sm text-gray-500">
+                    Your accommodation reservations will appear here once you
+                    make a booking.
+                  </p>
+
+                  <Link
+                    to="/"
+                    className="mt-6 inline-flex items-center gap-2 rounded-full bg-[#00515A] px-6 py-3 text-sm font-semibold text-white hover:bg-[#0F6B75]"
+                  >
+                    Explore accommodations
+                    <ArrowRight size={17} />
+                  </Link>
+                </div>
+              ) : (
+                <div className="space-y-5">
+                  {bookings.map((booking) => {
+                    const status = (booking.status || "pending").toLowerCase();
+
+                    const statusStyles = {
+                      pending: "bg-amber-100 text-amber-700",
+                      confirmed: "bg-green-100 text-green-700",
+                      cancelled: "bg-red-100 text-red-700",
+                    };
+
+                    const formatDate = (date) => {
+                      if (!date) return "Not provided";
+
+                      return new Date(`${date}T00:00:00`).toLocaleDateString(
+                        "en-KE",
+                        {
+                          day: "numeric",
+                          month: "short",
+                          year: "numeric",
+                        },
+                      );
+                    };
+
+                    return (
+                      <article
+                        key={booking.id}
+                        className="overflow-hidden rounded-xl border border-[#DEE3E3] bg-white shadow-sm"
+                      >
+                        <div className="flex flex-col sm:flex-row">
+                          <img
+                            src={getSavedImagePath(booking.image)}
+                            alt={booking.accommodationName}
+                            onError={(event) => {
+                              event.currentTarget.onerror = null;
+                              event.currentTarget.src =
+                                "/images/Watamu%20Reef%20House.webp";
+                            }}
+                            className="h-48 w-full object-cover sm:h-auto sm:w-56"
+                          />
+
+                          <div className="flex-1 p-5 sm:p-6">
+                            <div className="flex flex-wrap items-start justify-between gap-3">
+                              <div>
+                                <h3 className="font-serif text-xl font-bold">
+                                  {booking.accommodationName}
+                                </h3>
+
+                                <p className="mt-2 flex items-center gap-2 text-sm text-gray-500">
+                                  <MapPin size={15} />
+                                  {booking.location}
+                                </p>
+                              </div>
+
+                              <span
+                                className={`rounded-full px-3 py-1 text-xs font-bold capitalize ${
+                                  statusStyles[status] ||
+                                  "bg-gray-100 text-gray-600"
+                                }`}
+                              >
+                                {status}
+                              </span>
+                            </div>
+
+                            <div className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-3">
+                              <div>
+                                <p className="text-xs text-gray-400">
+                                  Check-in
+                                </p>
+                                <p className="mt-1 text-sm font-semibold">
+                                  {formatDate(booking.checkIn)}
+                                </p>
+                              </div>
+
+                              <div>
+                                <p className="text-xs text-gray-400">
+                                  Check-out
+                                </p>
+                                <p className="mt-1 text-sm font-semibold">
+                                  {formatDate(booking.checkOut)}
+                                </p>
+                              </div>
+
+                              <div>
+                                <p className="text-xs text-gray-400">Guests</p>
+                                <p className="mt-1 text-sm font-semibold">
+                                  {booking.guests}
+                                </p>
+                              </div>
+
+                              <div>
+                                <p className="text-xs text-gray-400">
+                                  Duration
+                                </p>
+                                <p className="mt-1 text-sm font-semibold">
+                                  {booking.nights}{" "}
+                                  {booking.nights === 1 ? "night" : "nights"}
+                                </p>
+                              </div>
+
+                              <div>
+                                <p className="text-xs text-gray-400">
+                                  Price per night
+                                </p>
+                                <p className="mt-1 text-sm font-semibold">
+                                  KSh{" "}
+                                  {(booking.pricePerNight || 0).toLocaleString(
+                                    "en-KE",
+                                  )}
+                                </p>
+                              </div>
+
+                              <div>
+                                <p className="text-xs text-gray-400">
+                                  Total price
+                                </p>
+                                <p className="mt-1 text-sm font-bold text-[#00515A]">
+                                  KSh{" "}
+                                  {(booking.totalPrice || 0).toLocaleString(
+                                    "en-KE",
+                                  )}
+                                </p>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           )}
 
