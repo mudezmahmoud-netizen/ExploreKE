@@ -7,6 +7,7 @@ import Accommodation from "./components/Accommodation";
 import Activities from "./components/Activities";
 import TripPlanner from "./components/TripPlanner";
 import Footer from "./components/Footer";
+import Register from "./components/Register";
 
 function Home() {
   return (
@@ -26,6 +27,7 @@ function App() {
 
       <main>
         <Routes>
+          <Route path="/register" element={<Register />} />
           <Route path="/login" element={<Login />} />
           <Route path="/" element={<Home />} />
           <Route path="/about" element={<About />} />
