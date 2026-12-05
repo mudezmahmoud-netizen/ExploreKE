@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Navigate, Link } from "react-router-dom";
 import { onAuthStateChanged, signOut } from "firebase/auth";
 import { auth, db } from "../firebase";
+import { accommodations as originalAccommodations } from "../data/TravelData";
 
 import {
   collection,
@@ -10,6 +11,9 @@ import {
   doc,
   updateDoc,
   serverTimestamp,
+  addDoc,
+  setDoc,
+  deleteDoc,
 } from "firebase/firestore";
 
 import {
@@ -23,7 +27,27 @@ import {
   MapPin,
   CalendarDays,
   Heart,
+  Home,
+  Plus,
+  Pencil,
+  Trash2,
+  Eye,
+  EyeOff,
+  Save,
+  BedDouble,
 } from "lucide-react";
+
+const emptyAccommodation = {
+  name: "",
+  location: "",
+  price: "",
+  rating: "4.5",
+  label: "",
+  category: "",
+  description: "",
+  image: "",
+  isAvailable: true,
+};
 
 function AdminDashboard() {
   const [user, setUser] = useState(null);
@@ -46,6 +70,18 @@ function AdminDashboard() {
   const [savedAccommodations, setSavedAccommodations] = useState([]);
   const [savedLoading, setSavedLoading] = useState(false);
   const [savedError, setSavedError] = useState("");
+
+  // Accommodation management states
+  const [accommodations, setAccommodations] = useState([]);
+  const [accommodationsLoading, setAccommodationsLoading] = useState(true);
+  const [accommodationsError, setAccommodationsError] = useState("");
+  const [accommodationMessage, setAccommodationMessage] = useState("");
+  const [showAccommodationForm, setShowAccommodationForm] = useState(false);
+  const [editingAccommodationId, setEditingAccommodationId] = useState(null);
+  const [accommodationForm, setAccommodationForm] =
+    useState(emptyAccommodation);
+  const [savingAccommodation, setSavingAccommodation] = useState(false);
+  const [deletingAccommodationId, setDeletingAccommodationId] = useState(null);
 
   // Verify administrator access
   useEffect(() => {
@@ -141,6 +177,54 @@ function AdminDashboard() {
     fetchCustomers();
   }, [isAdmin]);
 
+  // Fetch accommodations and migrate original listings if collection is empty
+  useEffect(() => {
+    if (!isAdmin) return;
+
+    const fetchAccommodations = async () => {
+      setAccommodationsLoading(true);
+      setAccommodationsError("");
+      setAccommodationMessage("");
+
+      try {
+        const accommodationsRef = collection(db, "accommodations");
+        let snapshot = await getDocs(accommodationsRef);
+
+        if (snapshot.empty) {
+          for (const stay of originalAccommodations) {
+            await setDoc(doc(db, "accommodations", String(stay.id)), {
+              ...stay,
+              isAvailable: true,
+              createdAt: serverTimestamp(),
+            });
+          }
+
+          snapshot = await getDocs(accommodationsRef);
+        }
+
+        const accommodationList = snapshot.docs.map((stayDoc) => ({
+          id: stayDoc.id,
+          ...stayDoc.data(),
+        }));
+
+        accommodationList.sort((a, b) =>
+          (a.name || "").localeCompare(b.name || ""),
+        );
+
+        setAccommodations(accommodationList);
+      } catch (error) {
+        console.error("Accommodation loading error:", error);
+        setAccommodationsError(
+          "Unable to load accommodations. Please check your Firestore rules and try again.",
+        );
+      } finally {
+        setAccommodationsLoading(false);
+      }
+    };
+
+    fetchAccommodations();
+  }, [isAdmin]);
+
   // Confirm or reject a booking
   const handleBookingStatus = async (booking, newStatus) => {
     if (booking.status !== "pending") return;
@@ -156,9 +240,9 @@ function AdminDashboard() {
       const bookingRef = doc(
         db,
         "users",
-        booking.customerUid,
+        String(booking.customerUid),
         "bookings",
-        booking.id,
+        String(booking.id),
       );
 
       await updateDoc(bookingRef, {
@@ -213,7 +297,7 @@ function AdminDashboard() {
       const savedRef = collection(
         db,
         "users",
-        customer.id,
+        String(customer.id),
         "savedAccommodations",
       );
 
@@ -238,6 +322,189 @@ function AdminDashboard() {
     setSelectedCustomer(null);
     setSavedAccommodations([]);
     setSavedError("");
+  };
+
+  // Open the accommodation form for a new listing
+  const handleAddAccommodation = () => {
+    setEditingAccommodationId(null);
+    setAccommodationForm(emptyAccommodation);
+    setAccommodationMessage("");
+    setShowAccommodationForm(true);
+  };
+
+  // Open the accommodation form to edit a listing
+  const handleEditAccommodation = (stay) => {
+    setEditingAccommodationId(String(stay.id));
+
+    setAccommodationForm({
+      name: stay.name || "",
+      location: stay.location || "",
+      price: stay.price ?? "",
+      rating: stay.rating ?? "4.5",
+      label: stay.label || "",
+      category: stay.category || "",
+      description: stay.description || "",
+      image: stay.image || "",
+      isAvailable: stay.isAvailable !== false,
+    });
+
+    setAccommodationMessage("");
+    setShowAccommodationForm(true);
+  };
+
+  // Handle accommodation form input changes
+  const handleAccommodationInput = (event) => {
+    const { name, value, type, checked } = event.target;
+
+    setAccommodationForm((previous) => ({
+      ...previous,
+      [name]: type === "checkbox" ? checked : value,
+    }));
+  };
+
+  // Save a new or edited accommodation
+  const handleSaveAccommodation = async (event) => {
+    event.preventDefault();
+
+    if (
+      !accommodationForm.name.trim() ||
+      !accommodationForm.location.trim() ||
+      !accommodationForm.category.trim() ||
+      !accommodationForm.price ||
+      !accommodationForm.description.trim()
+    ) {
+      setAccommodationMessage("Please complete all required fields.");
+      return;
+    }
+
+    const price = Number(accommodationForm.price);
+    const rating = Number(accommodationForm.rating);
+
+    if (!Number.isFinite(price) || price <= 0) {
+      setAccommodationMessage("Enter a valid price greater than zero.");
+      return;
+    }
+
+    if (!Number.isFinite(rating) || rating < 0 || rating > 5) {
+      setAccommodationMessage("Rating must be between 0 and 5.");
+      return;
+    }
+
+    const accommodationData = {
+      name: accommodationForm.name.trim(),
+      location: accommodationForm.location.trim(),
+      price,
+      rating,
+      label: accommodationForm.label.trim(),
+      category: accommodationForm.category.trim(),
+      description: accommodationForm.description.trim(),
+      image: accommodationForm.image.trim(),
+      isAvailable: accommodationForm.isAvailable,
+      updatedAt: serverTimestamp(),
+    };
+
+    try {
+      setSavingAccommodation(true);
+      setAccommodationMessage("");
+
+      if (editingAccommodationId !== null) {
+        const accommodationRef = doc(
+          db,
+          "accommodations",
+          String(editingAccommodationId),
+        );
+
+        await updateDoc(accommodationRef, accommodationData);
+
+        setAccommodations((previous) =>
+          previous
+            .map((stay) =>
+              String(stay.id) === String(editingAccommodationId)
+                ? { ...stay, ...accommodationData }
+                : stay,
+            )
+            .sort((a, b) => (a.name || "").localeCompare(b.name || "")),
+        );
+
+        setAccommodationMessage("Accommodation updated successfully!");
+      } else {
+        const accommodationRef = await addDoc(
+          collection(db, "accommodations"),
+          {
+            ...accommodationData,
+            createdAt: serverTimestamp(),
+          },
+        );
+
+        setAccommodations((previous) =>
+          [...previous, { id: accommodationRef.id, ...accommodationData }].sort(
+            (a, b) => (a.name || "").localeCompare(b.name || ""),
+          ),
+        );
+
+        setAccommodationMessage("Accommodation added successfully!");
+      }
+
+      setShowAccommodationForm(false);
+      setEditingAccommodationId(null);
+      setAccommodationForm(emptyAccommodation);
+    } catch (error) {
+      console.error("Accommodation save error:", error);
+      setAccommodationMessage(
+        error.message || "Unable to save accommodation. Please try again.",
+      );
+    } finally {
+      setSavingAccommodation(false);
+    }
+  };
+
+  // Change accommodation availability
+  const handleAvailability = async (stay) => {
+    const newAvailability = stay.isAvailable === false;
+
+    try {
+      await updateDoc(doc(db, "accommodations", String(stay.id)), {
+        isAvailable: newAvailability,
+        updatedAt: serverTimestamp(),
+      });
+
+      setAccommodations((previous) =>
+        previous.map((item) =>
+          String(item.id) === String(stay.id)
+            ? { ...item, isAvailable: newAvailability }
+            : item,
+        ),
+      );
+    } catch (error) {
+      console.error("Availability update error:", error);
+      alert("Unable to update accommodation availability.");
+    }
+  };
+
+  // Delete an accommodation
+  const handleDeleteAccommodation = async (stay) => {
+    const confirmed = window.confirm(
+      `Are you sure you want to delete "${stay.name}"? This action cannot be undone.`,
+    );
+
+    if (!confirmed) return;
+
+    try {
+      setDeletingAccommodationId(String(stay.id));
+
+      await deleteDoc(doc(db, "accommodations", String(stay.id)));
+
+      setAccommodations((previous) =>
+        previous.filter((item) => String(item.id) !== String(stay.id)),
+      );
+
+      setAccommodationMessage("Accommodation deleted successfully!");
+    } catch (error) {
+      console.error("Accommodation delete error:", error);
+      alert("Unable to delete accommodation. Please try again.");
+    } finally {
+      setDeletingAccommodationId(null);
+    }
   };
 
   // Loading administrator access
@@ -268,6 +535,10 @@ function AdminDashboard() {
 
   const cancelledBookings = bookings.filter(
     (booking) => booking.status === "cancelled",
+  ).length;
+
+  const availableAccommodations = accommodations.filter(
+    (stay) => stay.isAvailable !== false,
   ).length;
 
   const customerBookings = selectedCustomer
@@ -306,7 +577,6 @@ function AdminDashboard() {
         <div className="rounded-xl border border-[#DEE3E3] bg-white p-6 shadow-sm">
           <CalendarCheck className="mb-4 text-[#00515A]" size={28} />
           <p className="text-sm text-gray-500">Total Bookings</p>
-
           <h2 className="mt-2 text-3xl font-bold text-[#00515A]">
             {bookingsLoading ? "..." : bookings.length}
           </h2>
@@ -315,7 +585,6 @@ function AdminDashboard() {
         <div className="rounded-xl border border-[#DEE3E3] bg-white p-6 shadow-sm">
           <LayoutDashboard className="mb-4 text-amber-500" size={28} />
           <p className="text-sm text-gray-500">Pending Bookings</p>
-
           <h2 className="mt-2 text-3xl font-bold text-amber-600">
             {bookingsLoading ? "..." : pendingBookings}
           </h2>
@@ -324,7 +593,6 @@ function AdminDashboard() {
         <div className="rounded-xl border border-[#DEE3E3] bg-white p-6 shadow-sm">
           <CalendarCheck className="mb-4 text-green-600" size={28} />
           <p className="text-sm text-gray-500">Confirmed Bookings</p>
-
           <h2 className="mt-2 text-3xl font-bold text-green-600">
             {bookingsLoading ? "..." : confirmedBookings}
           </h2>
@@ -333,12 +601,391 @@ function AdminDashboard() {
         <div className="rounded-xl border border-[#DEE3E3] bg-white p-6 shadow-sm">
           <Users className="mb-4 text-red-500" size={28} />
           <p className="text-sm text-gray-500">Cancelled Bookings</p>
-
           <h2 className="mt-2 text-3xl font-bold text-red-600">
             {bookingsLoading ? "..." : cancelledBookings}
           </h2>
         </div>
       </div>
+
+      {/* Accommodation Management */}
+      <section className="mt-8 rounded-xl border border-[#DEE3E3] bg-white p-6">
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h2 className="flex items-center gap-2 text-xl font-bold text-[#00515A]">
+              <Home size={22} />
+              Accommodation Management
+            </h2>
+
+            <p className="mt-2 text-sm text-gray-500">
+              Add, edit, remove and manage your accommodation listings.
+            </p>
+          </div>
+
+          <button
+            onClick={handleAddAccommodation}
+            className="flex items-center gap-2 rounded-full bg-[#00515A] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#0F6B75]"
+          >
+            <Plus size={18} />
+            Add Accommodation
+          </button>
+        </div>
+
+        <div className="mb-6 grid gap-4 sm:grid-cols-2">
+          <div className="rounded-xl bg-[#F5FAFA] p-4">
+            <p className="text-sm text-gray-500">Total Accommodations</p>
+            <p className="mt-1 text-2xl font-bold text-[#00515A]">
+              {accommodationsLoading ? "..." : accommodations.length}
+            </p>
+          </div>
+
+          <div className="rounded-xl bg-green-50 p-4">
+            <p className="text-sm text-gray-500">Available Accommodations</p>
+            <p className="mt-1 text-2xl font-bold text-green-700">
+              {accommodationsLoading ? "..." : availableAccommodations}
+            </p>
+          </div>
+        </div>
+
+        {accommodationMessage && (
+          <p className="mb-5 rounded-lg bg-[#EFF5F5] p-3 text-sm text-[#00515A]">
+            {accommodationMessage}
+          </p>
+        )}
+
+        {accommodationsLoading && (
+          <p className="py-8 text-center text-gray-500">
+            Loading accommodations...
+          </p>
+        )}
+
+        {accommodationsError && (
+          <div className="rounded-lg bg-red-50 p-4 text-sm text-red-600">
+            {accommodationsError}
+          </div>
+        )}
+
+        {!accommodationsLoading &&
+          !accommodationsError &&
+          accommodations.length === 0 && (
+            <p className="py-8 text-center text-gray-500">
+              No accommodations found. Add your first accommodation.
+            </p>
+          )}
+
+        {!accommodationsLoading &&
+          !accommodationsError &&
+          accommodations.length > 0 && (
+            <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+              {accommodations.map((stay) => (
+                <div
+                  key={stay.id}
+                  className="overflow-hidden rounded-xl border border-gray-200"
+                >
+                  {stay.image ? (
+                    <img
+                      src={stay.image}
+                      alt={stay.name}
+                      className="h-48 w-full object-cover"
+                      onError={(event) => {
+                        event.currentTarget.style.display = "none";
+                      }}
+                    />
+                  ) : (
+                    <div className="flex h-48 items-center justify-center bg-[#EFF5F5] text-[#00515A]">
+                      <BedDouble size={42} />
+                    </div>
+                  )}
+
+                  <div className="p-5">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <h3 className="font-bold text-[#00515A]">
+                          {stay.name}
+                        </h3>
+
+                        <p className="mt-1 flex items-center gap-1 text-sm text-gray-500">
+                          <MapPin size={14} />
+                          {stay.location}
+                        </p>
+                      </div>
+
+                      <span
+                        className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold ${
+                          stay.isAvailable === false
+                            ? "bg-red-100 text-red-700"
+                            : "bg-green-100 text-green-700"
+                        }`}
+                      >
+                        {stay.isAvailable === false
+                          ? "Unavailable"
+                          : "Available"}
+                      </span>
+                    </div>
+
+                    <p className="mt-3 text-sm text-gray-500">
+                      {stay.category}
+                    </p>
+
+                    <p className="mt-2 line-clamp-2 text-sm text-gray-600">
+                      {stay.description}
+                    </p>
+
+                    <div className="mt-4 flex items-center justify-between border-t border-gray-100 pt-4">
+                      <div>
+                        <p className="font-bold text-[#00515A]">
+                          KES {Number(stay.price || 0).toLocaleString()}
+                        </p>
+                        <p className="text-xs text-gray-500">
+                          per night · Rating {stay.rating || "N/A"}
+                        </p>
+                      </div>
+
+                      <button
+                        onClick={() => handleAvailability(stay)}
+                        title={
+                          stay.isAvailable === false
+                            ? "Mark as available"
+                            : "Mark as unavailable"
+                        }
+                        className="rounded-lg bg-[#EFF5F5] p-2 text-[#00515A] hover:bg-[#DDECEB]"
+                      >
+                        {stay.isAvailable === false ? (
+                          <Eye size={18} />
+                        ) : (
+                          <EyeOff size={18} />
+                        )}
+                      </button>
+                    </div>
+
+                    <div className="mt-4 flex gap-2">
+                      <button
+                        onClick={() => handleEditAccommodation(stay)}
+                        className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-[#00515A] px-3 py-2 text-sm font-semibold text-white hover:bg-[#0F6B75]"
+                      >
+                        <Pencil size={15} />
+                        Edit
+                      </button>
+
+                      <button
+                        onClick={() => handleDeleteAccommodation(stay)}
+                        disabled={deletingAccommodationId === String(stay.id)}
+                        className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-600 hover:bg-red-100 disabled:opacity-50"
+                      >
+                        <Trash2 size={15} />
+                        {deletingAccommodationId === String(stay.id)
+                          ? "Deleting..."
+                          : "Delete"}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+      </section>
+
+      {/* Add / Edit Accommodation Form */}
+      {showAccommodationForm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
+            <div className="mb-6 flex items-center justify-between border-b border-gray-200 pb-4">
+              <div>
+                <p className="text-sm font-semibold text-[#A23E18]">
+                  ExploreKE Listings
+                </p>
+
+                <h2 className="mt-1 text-xl font-bold text-[#00515A]">
+                  {editingAccommodationId !== null
+                    ? "Edit Accommodation"
+                    : "Add New Accommodation"}
+                </h2>
+              </div>
+
+              <button
+                onClick={() => {
+                  setShowAccommodationForm(false);
+                  setEditingAccommodationId(null);
+                  setAccommodationForm(emptyAccommodation);
+                  setAccommodationMessage("");
+                }}
+                aria-label="Close accommodation form"
+                className="rounded-full p-2 text-gray-500 hover:bg-gray-100"
+              >
+                <X size={22} />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveAccommodation} className="space-y-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="mb-2 block text-sm font-semibold text-gray-700">
+                    Accommodation Name *
+                  </label>
+                  <input
+                    type="text"
+                    name="name"
+                    value={accommodationForm.name}
+                    onChange={handleAccommodationInput}
+                    required
+                    className="w-full rounded-lg border border-gray-300 px-4 py-3 outline-none focus:border-[#00515A]"
+                    placeholder="e.g. Coastal Villa"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-2 block text-sm font-semibold text-gray-700">
+                    Location *
+                  </label>
+                  <input
+                    type="text"
+                    name="location"
+                    value={accommodationForm.location}
+                    onChange={handleAccommodationInput}
+                    required
+                    className="w-full rounded-lg border border-gray-300 px-4 py-3 outline-none focus:border-[#00515A]"
+                    placeholder="e.g. Diani Beach, Kwale"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-2 block text-sm font-semibold text-gray-700">
+                    Price per Night (KES) *
+                  </label>
+                  <input
+                    type="number"
+                    name="price"
+                    min="1"
+                    value={accommodationForm.price}
+                    onChange={handleAccommodationInput}
+                    required
+                    className="w-full rounded-lg border border-gray-300 px-4 py-3 outline-none focus:border-[#00515A]"
+                    placeholder="18500"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-2 block text-sm font-semibold text-gray-700">
+                    Rating (0–5)
+                  </label>
+                  <input
+                    type="number"
+                    name="rating"
+                    min="0"
+                    max="5"
+                    step="0.1"
+                    value={accommodationForm.rating}
+                    onChange={handleAccommodationInput}
+                    className="w-full rounded-lg border border-gray-300 px-4 py-3 outline-none focus:border-[#00515A]"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-2 block text-sm font-semibold text-gray-700">
+                    Category *
+                  </label>
+                  <input
+                    type="text"
+                    name="category"
+                    value={accommodationForm.category}
+                    onChange={handleAccommodationInput}
+                    required
+                    className="w-full rounded-lg border border-gray-300 px-4 py-3 outline-none focus:border-[#00515A]"
+                    placeholder="e.g. Beach Villa"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-2 block text-sm font-semibold text-gray-700">
+                    Listing Label
+                  </label>
+                  <input
+                    type="text"
+                    name="label"
+                    value={accommodationForm.label}
+                    onChange={handleAccommodationInput}
+                    className="w-full rounded-lg border border-gray-300 px-4 py-3 outline-none focus:border-[#00515A]"
+                    placeholder="e.g. Resident rate"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-2 block text-sm font-semibold text-gray-700">
+                  Image URL or Image Path
+                </label>
+                <input
+                  type="text"
+                  name="image"
+                  value={accommodationForm.image}
+                  onChange={handleAccommodationInput}
+                  className="w-full rounded-lg border border-gray-300 px-4 py-3 outline-none focus:border-[#00515A]"
+                  placeholder="/images/accommodation.jpeg"
+                />
+              </div>
+
+              <div>
+                <label className="mb-2 block text-sm font-semibold text-gray-700">
+                  Description *
+                </label>
+                <textarea
+                  name="description"
+                  value={accommodationForm.description}
+                  onChange={handleAccommodationInput}
+                  required
+                  rows="4"
+                  className="w-full rounded-lg border border-gray-300 px-4 py-3 outline-none focus:border-[#00515A]"
+                  placeholder="Describe the accommodation and its features..."
+                />
+              </div>
+
+              <label className="flex items-center gap-3 rounded-lg bg-[#F5FAFA] p-4 text-sm font-medium text-gray-700">
+                <input
+                  type="checkbox"
+                  name="isAvailable"
+                  checked={accommodationForm.isAvailable}
+                  onChange={handleAccommodationInput}
+                  className="h-4 w-4 accent-[#00515A]"
+                />
+                This accommodation is available for booking
+              </label>
+
+              {accommodationMessage && (
+                <p className="rounded-lg bg-red-50 p-3 text-sm text-red-600">
+                  {accommodationMessage}
+                </p>
+              )}
+
+              <div className="flex flex-wrap justify-end gap-3 border-t border-gray-200 pt-5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowAccommodationForm(false);
+                    setEditingAccommodationId(null);
+                    setAccommodationForm(emptyAccommodation);
+                    setAccommodationMessage("");
+                  }}
+                  className="rounded-full border border-gray-300 px-5 py-3 text-sm font-semibold text-gray-600 hover:bg-gray-50"
+                >
+                  Cancel
+                </button>
+
+                <button
+                  type="submit"
+                  disabled={savingAccommodation}
+                  className="flex items-center gap-2 rounded-full bg-[#00515A] px-6 py-3 text-sm font-semibold text-white hover:bg-[#0F6B75] disabled:opacity-50"
+                >
+                  <Save size={17} />
+                  {savingAccommodation
+                    ? "Saving..."
+                    : editingAccommodationId !== null
+                      ? "Save Changes"
+                      : "Add Accommodation"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Customer Management */}
       <section className="mt-8 rounded-xl border border-[#DEE3E3] bg-white p-6">
@@ -584,7 +1231,7 @@ function AdminDashboard() {
         >
           <div
             className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl"
-            onClick={(e) => e.stopPropagation()}
+            onClick={(event) => event.stopPropagation()}
           >
             {/* Modal Header */}
             <div className="flex items-center justify-between gap-4 border-b border-gray-200 pb-5">
@@ -628,7 +1275,6 @@ function AdminDashboard() {
               <div className="mt-5 grid gap-4 sm:grid-cols-2">
                 <div>
                   <p className="text-xs text-gray-500">Customer ID</p>
-
                   <p className="mt-1 break-all text-sm font-medium">
                     {selectedCustomer.id}
                   </p>
@@ -636,13 +1282,11 @@ function AdminDashboard() {
 
                 <div>
                   <p className="text-xs text-gray-500">Account Type</p>
-
                   <p className="mt-1 text-sm font-medium">Customer</p>
                 </div>
 
                 <div>
                   <p className="text-xs text-gray-500">Registration Date</p>
-
                   <p className="mt-1 text-sm font-medium">
                     {formatDate(selectedCustomer.createdAt)}
                   </p>
@@ -650,7 +1294,6 @@ function AdminDashboard() {
 
                 <div>
                   <p className="text-xs text-gray-500">Total Bookings</p>
-
                   <p className="mt-1 text-sm font-medium">
                     {customerBookings.length}
                   </p>
