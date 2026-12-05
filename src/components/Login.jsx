@@ -35,20 +35,28 @@ function Login() {
     setMessage("");
 
     try {
-      // Remember the user or use session-only persistence
       await setPersistence(
         auth,
         rememberMe ? browserLocalPersistence : browserSessionPersistence,
       );
 
-      // Sign in with Firebase
-      await signInWithEmailAndPassword(auth, email, password);
+      const userCredential = await signInWithEmailAndPassword(
+        auth,
+        email,
+        password,
+      );
 
-      setMessage("Login successful!");
+      // Refresh the token and check administrator permissions
+      const tokenResult = await userCredential.user.getIdTokenResult(true);
 
-      // Redirect after successful login
-      navigate("/dashboard");
+      if (tokenResult.claims.admin === true) {
+        navigate("/admin-dashboard");
+      } else {
+        navigate("/dashboard");
+      }
     } catch (error) {
+      console.error("Login error:", error);
+
       switch (error.code) {
         case "auth/invalid-credential":
           setMessage("Incorrect email or password.");
