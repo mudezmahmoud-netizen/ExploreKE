@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { onAuthStateChanged, signOut } from "firebase/auth";
-import { auth } from "../firebase";
+import { auth, db } from "../firebase";
+import { collection, getDocs, doc, deleteDoc } from "firebase/firestore";
 import {
   Compass,
   LayoutDashboard,
@@ -13,7 +14,29 @@ import {
   X,
   MapPin,
   ArrowRight,
+  Star,
+  Trash2,
 } from "lucide-react";
+
+// Convert saved image paths into usable browser paths
+function getSavedImagePath(image) {
+  if (!image) return "/images/Watamu%20Reef%20House.webp";
+
+  if (image.startsWith("http://") || image.startsWith("https://")) {
+    return image;
+  }
+
+  if (image.startsWith("/images/")) {
+    return image;
+  }
+
+  const filename = image.replace(/^\.?\/?images\//, "");
+
+  return `/images/${filename
+    .split("/")
+    .map((part) => encodeURIComponent(part))
+    .join("/")}`;
+}
 
 function UserDashboard() {
   const navigate = useNavigate();
@@ -23,6 +46,13 @@ function UserDashboard() {
   const [activeSection, setActiveSection] = useState("Overview");
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
+  // Saved accommodations
+  const [savedDestinations, setSavedDestinations] = useState([]);
+  const [savedLoading, setSavedLoading] = useState(true);
+  const [savedError, setSavedError] = useState("");
+  const [removingId, setRemovingId] = useState(null);
+
+  // Monitor authentication
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser);
@@ -32,6 +62,89 @@ function UserDashboard() {
     return () => unsubscribe();
   }, []);
 
+  // Load saved accommodations from Firestore
+  useEffect(() => {
+    let active = true;
+
+    const loadSavedDestinations = async () => {
+      if (!user) {
+        setSavedDestinations([]);
+        setSavedLoading(false);
+        return;
+      }
+
+      setSavedLoading(true);
+      setSavedError("");
+
+      try {
+        const savedRef = collection(
+          db,
+          "users",
+          user.uid,
+          "savedAccommodations",
+        );
+
+        const snapshot = await getDocs(savedRef);
+
+        if (active) {
+          const destinations = snapshot.docs.map((item) => ({
+            id: item.id,
+            ...item.data(),
+          }));
+
+          setSavedDestinations(destinations);
+        }
+      } catch (error) {
+        console.error("Error loading saved destinations:", error);
+
+        if (active) {
+          setSavedError(
+            "Unable to load your saved destinations. Please try again.",
+          );
+        }
+      } finally {
+        if (active) {
+          setSavedLoading(false);
+        }
+      }
+    };
+
+    loadSavedDestinations();
+
+    return () => {
+      active = false;
+    };
+  }, [user]);
+
+  // Remove a saved accommodation
+  const handleRemoveSaved = async (destinationId) => {
+    if (!user) return;
+
+    setRemovingId(destinationId);
+
+    try {
+      const destinationRef = doc(
+        db,
+        "users",
+        user.uid,
+        "savedAccommodations",
+        destinationId,
+      );
+
+      await deleteDoc(destinationRef);
+
+      setSavedDestinations((previous) =>
+        previous.filter((destination) => destination.id !== destinationId),
+      );
+    } catch (error) {
+      console.error("Error removing saved destination:", error);
+      alert("Unable to remove this destination. Please try again.");
+    } finally {
+      setRemovingId(null);
+    }
+  };
+
+  // Logout
   const handleLogout = async () => {
     try {
       await signOut(auth);
@@ -172,9 +285,9 @@ function UserDashboard() {
 
         {/* Dashboard Sections */}
         <div className="p-5 sm:p-8">
+          {/* OVERVIEW */}
           {activeSection === "Overview" && (
             <>
-              {/* Welcome */}
               <div className="mb-8 rounded-2xl bg-[#00515A] p-6 text-white sm:p-8">
                 <p className="text-sm text-white/80">
                   Welcome to your dashboard
@@ -203,7 +316,7 @@ function UserDashboard() {
                 {[
                   {
                     title: "Saved Destinations",
-                    value: "0",
+                    value: savedLoading ? "..." : savedDestinations.length,
                     icon: Heart,
                   },
                   {
@@ -268,29 +381,135 @@ function UserDashboard() {
             </>
           )}
 
+          {/* SAVED DESTINATIONS */}
           {activeSection === "Saved Destinations" && (
-            <div className="rounded-xl border border-[#DEE3E3] bg-white p-8 text-center">
-              <Heart size={40} className="mx-auto text-[#A23E18]" />
+            <div>
+              <div className="mb-6">
+                <h2 className="font-serif text-2xl font-bold">
+                  Your saved destinations
+                </h2>
 
-              <h2 className="mt-4 font-serif text-2xl font-bold">
-                Your saved destinations
-              </h2>
+                <p className="mt-2 text-sm text-gray-500">
+                  Your favourite stays, all in one place.
+                </p>
+              </div>
 
-              <p className="mx-auto mt-2 max-w-md text-sm text-gray-500">
-                You haven't saved any destinations yet. Explore Kenya and start
-                creating your travel wishlist.
-              </p>
+              {savedLoading ? (
+                <div className="rounded-xl border border-[#DEE3E3] bg-white p-10 text-center">
+                  <p className="text-sm text-[#00515A]">
+                    Loading your saved destinations...
+                  </p>
+                </div>
+              ) : savedError ? (
+                <div className="rounded-xl border border-red-200 bg-white p-8 text-center">
+                  <p className="text-sm text-red-600">{savedError}</p>
 
-              <Link
-                to="/"
-                className="mt-6 inline-flex items-center gap-2 rounded-full bg-[#00515A] px-6 py-3 text-sm font-semibold text-white hover:bg-[#0F6B75]"
-              >
-                Explore destinations
-                <ArrowRight size={17} />
-              </Link>
+                  <button
+                    onClick={() => setUser({ ...user })}
+                    className="mt-4 rounded-full bg-[#00515A] px-5 py-2 text-sm font-semibold text-white"
+                  >
+                    Try again
+                  </button>
+                </div>
+              ) : savedDestinations.length === 0 ? (
+                <div className="rounded-xl border border-[#DEE3E3] bg-white p-8 text-center">
+                  <Heart size={40} className="mx-auto text-[#A23E18]" />
+
+                  <h2 className="mt-4 font-serif text-2xl font-bold">
+                    No saved destinations yet
+                  </h2>
+
+                  <p className="mx-auto mt-2 max-w-md text-sm text-gray-500">
+                    You haven't saved any accommodation yet. Explore Kenya and
+                    start creating your travel wishlist.
+                  </p>
+
+                  <Link
+                    to="/"
+                    className="mt-6 inline-flex items-center gap-2 rounded-full bg-[#00515A] px-6 py-3 text-sm font-semibold text-white hover:bg-[#0F6B75]"
+                  >
+                    Explore destinations
+                    <ArrowRight size={17} />
+                  </Link>
+                </div>
+              ) : (
+                <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+                  {savedDestinations.map((destination) => (
+                    <article
+                      key={destination.id}
+                      className="group overflow-hidden rounded-xl border border-[#DEE3E3] bg-white shadow-sm transition hover:-translate-y-1 hover:shadow-lg"
+                    >
+                      <div className="relative h-48 overflow-hidden">
+                        <img
+                          src={getSavedImagePath(destination.image)}
+                          alt={destination.name}
+                          onError={(event) => {
+                            event.currentTarget.onerror = null;
+                            event.currentTarget.src =
+                              "/images/Watamu%20Reef%20House.webp";
+                          }}
+                          className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                        />
+
+                        <button
+                          onClick={() => handleRemoveSaved(destination.id)}
+                          disabled={removingId === destination.id}
+                          title="Remove from saved destinations"
+                          className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-white text-[#A23E18] shadow transition hover:bg-red-50 disabled:opacity-50"
+                        >
+                          <Trash2 size={17} />
+                        </button>
+                      </div>
+
+                      <div className="p-5">
+                        <div className="flex items-start justify-between gap-2">
+                          <h3 className="font-serif text-lg font-bold">
+                            {destination.name}
+                          </h3>
+
+                          <span className="flex shrink-0 items-center gap-1 text-sm font-semibold text-[#AD8146]">
+                            <Star size={14} fill="currentColor" />
+                            {destination.rating || "N/A"}
+                          </span>
+                        </div>
+
+                        <p className="mt-2 flex items-center gap-2 text-xs text-gray-500">
+                          <MapPin size={14} />
+                          {destination.location}
+                        </p>
+
+                        <p className="mt-3 min-h-[40px] text-sm leading-5 text-gray-500">
+                          {destination.description}
+                        </p>
+
+                        <div className="mt-5 flex items-center justify-between border-t border-[#EDF0ED] pt-4">
+                          <div>
+                            <p className="font-bold text-[#173E34]">
+                              KSh{" "}
+                              {(destination.price || 0).toLocaleString("en-KE")}
+                            </p>
+                            <p className="text-xs text-gray-400">per night</p>
+                          </div>
+
+                          <button
+                            onClick={() => handleRemoveSaved(destination.id)}
+                            disabled={removingId === destination.id}
+                            className="text-xs font-semibold text-[#A23E18] hover:text-red-700 disabled:opacity-50"
+                          >
+                            {removingId === destination.id
+                              ? "Removing..."
+                              : "Remove"}
+                          </button>
+                        </div>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
+          {/* MY BOOKINGS */}
           {activeSection === "My Bookings" && (
             <div className="rounded-xl border border-[#DEE3E3] bg-white p-8 text-center">
               <CalendarCheck size={40} className="mx-auto text-[#00515A]" />
@@ -314,6 +533,7 @@ function UserDashboard() {
             </div>
           )}
 
+          {/* MY PROFILE */}
           {activeSection === "My Profile" && (
             <div className="max-w-2xl rounded-xl border border-[#DEE3E3] bg-white p-6 sm:p-8">
               <div className="mb-6 flex items-center gap-4">
