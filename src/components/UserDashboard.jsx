@@ -2,7 +2,13 @@ import { useEffect, useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { onAuthStateChanged, signOut } from "firebase/auth";
 import { auth, db } from "../firebase";
-import { collection, getDocs, doc, deleteDoc } from "firebase/firestore";
+import {
+  collection,
+  getDocs,
+  doc,
+  deleteDoc,
+  updateDoc,
+} from "firebase/firestore";
 import {
   Compass,
   LayoutDashboard,
@@ -196,7 +202,38 @@ function UserDashboard() {
       setRemovingId(null);
     }
   };
+  // Cancel a pending booking
+  const handleCancelBooking = async (bookingId) => {
+    if (!user) return;
 
+    const confirmed = window.confirm(
+      "Are you sure you want to cancel this booking?",
+    );
+
+    if (!confirmed) return;
+
+    try {
+      const bookingRef = doc(db, "users", user.uid, "bookings", bookingId);
+
+      await updateDoc(bookingRef, {
+        status: "cancelled",
+        cancelledAt: new Date(),
+      });
+
+      setBookings((previous) =>
+        previous.map((booking) =>
+          booking.id === bookingId
+            ? { ...booking, status: "cancelled" }
+            : booking,
+        ),
+      );
+
+      alert("Your booking has been cancelled successfully.");
+    } catch (error) {
+      console.error("Booking cancellation error:", error);
+      alert("Unable to cancel this booking. Please try again.");
+    }
+  };
   // Logout
   const handleLogout = async () => {
     try {
@@ -727,6 +764,19 @@ function UserDashboard() {
                                   )}
                                 </p>
                               </div>
+                              {status === "pending" && (
+                                <div className="col-span-2 sm:col-span-3">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleCancelBooking(booking.id)
+                                    }
+                                    className="mt-2 rounded-lg border border-red-200 px-4 py-2 text-sm font-semibold text-red-600 transition hover:bg-red-50"
+                                  >
+                                    Cancel Booking
+                                  </button>
+                                </div>
+                              )}
                             </div>
                           </div>
                         </div>
