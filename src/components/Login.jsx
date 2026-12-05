@@ -47,7 +47,7 @@ function Login() {
       setMessage("Login successful!");
 
       // Redirect after successful login
-      navigate("/");
+      navigate("/dashboard");
     } catch (error) {
       switch (error.code) {
         case "auth/invalid-credential":
