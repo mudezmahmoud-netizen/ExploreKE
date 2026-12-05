@@ -1,3 +1,4 @@
+import BookingForm from "./BookingForm";
 import { useEffect, useState } from "react";
 import { auth, db } from "../firebase";
 import {
@@ -39,6 +40,7 @@ function Accommodation() {
   const [saved, setSaved] = useState([]);
   const [loading, setLoading] = useState(true);
   const [savingId, setSavingId] = useState(null);
+  const [selectedStay, setSelectedStay] = useState(null);
 
   // Load saved accommodations for the logged-in user
   useEffect(() => {
@@ -234,9 +236,10 @@ function Accommodation() {
 
                     <button
                       type="button"
+                      onClick={() => setSelectedStay(stay)}
                       className="flex items-center gap-1 text-xs font-semibold text-[#075f54] hover:text-[#b85c38]"
                     >
-                      View details
+                      Book Now
                       <ArrowUpRight size={14} />
                     </button>
                   </div>
@@ -246,6 +249,12 @@ function Accommodation() {
           })}
         </div>
       </div>
+      {selectedStay && (
+        <BookingForm
+          stay={selectedStay}
+          onClose={() => setSelectedStay(null)}
+        />
+      )}
     </section>
   );
 }
