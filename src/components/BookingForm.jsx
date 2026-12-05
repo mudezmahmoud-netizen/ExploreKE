@@ -1,7 +1,13 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { auth, db } from "../firebase";
-import { collection, addDoc, serverTimestamp } from "firebase/firestore";
+import {
+  collection,
+  addDoc,
+  serverTimestamp,
+  doc,
+  getDoc,
+} from "firebase/firestore";
 import { X, CalendarDays, Users, MapPin } from "lucide-react";
 
 function BookingForm({ stay, onClose }) {
@@ -23,7 +29,8 @@ function BookingForm({ stay, onClose }) {
         )
       : 0;
 
-  const totalPrice = nights > 0 ? nights * stay.price : 0;
+  const displayPrice = Number(stay.price) || 0;
+  const totalPrice = nights > 0 ? nights * displayPrice : 0;
 
   const handleBooking = async (event) => {
     event.preventDefault();
@@ -36,8 +43,18 @@ function BookingForm({ stay, onClose }) {
       return;
     }
 
-    if (nights <= 0) {
+    if (stay.isAvailable === false) {
+      setError("This accommodation is currently unavailable.");
+      return;
+    }
+
+    if (!checkIn || !checkOut || nights <= 0) {
       setError("Check-out must be after check-in.");
+      return;
+    }
+
+    if (checkIn < today) {
+      setError("Check-in cannot be in the past.");
       return;
     }
 
@@ -45,24 +62,59 @@ function BookingForm({ stay, onClose }) {
     setError("");
 
     try {
+      // Get the latest accommodation details from Firestore
+      const accommodationRef = doc(db, "accommodations", String(stay.id));
+
+      const accommodationSnapshot = await getDoc(accommodationRef);
+
+      // Ensure the accommodation still exists
+      if (!accommodationSnapshot.exists()) {
+        setError(
+          "This accommodation is no longer available. Please refresh the page.",
+        );
+        return;
+      }
+
+      const latestStay = accommodationSnapshot.data();
+
+      // Check the latest availability
+      if (latestStay.isAvailable === false) {
+        setError(
+          "Sorry, this accommodation is currently unavailable for booking.",
+        );
+        return;
+      }
+
+      // Use the latest price stored in Firestore
+      const latestPrice = Number(latestStay.price);
+
+      if (!Number.isFinite(latestPrice) || latestPrice < 0) {
+        setError("The accommodation price is currently invalid.");
+        return;
+      }
+
+      const latestTotalPrice = nights * latestPrice;
+
+      // Save booking under the customer's account
       await addDoc(collection(db, "users", user.uid, "bookings"), {
         userId: user.uid,
         accommodationId: String(stay.id),
-        accommodationName: stay.name,
-        location: stay.location,
-        image: stay.image,
-        pricePerNight: stay.price,
+        accommodationName: latestStay.name || stay.name,
+        location: latestStay.location || stay.location,
+        image: latestStay.image || stay.image || "",
+        pricePerNight: latestPrice,
         checkIn,
         checkOut,
         guests: Number(guests),
         nights,
-        totalPrice,
+        totalPrice: latestTotalPrice,
         currency: "KES",
         status: "pending",
         createdAt: serverTimestamp(),
       });
 
       alert("Your booking request has been submitted!");
+
       onClose();
       navigate("/dashboard");
     } catch (error) {
@@ -101,7 +153,7 @@ function BookingForm({ stay, onClose }) {
           </p>
 
           <p className="mt-3 font-bold text-[#243a30]">
-            KSh {stay.price.toLocaleString("en-KE")}
+            KSh {displayPrice.toLocaleString("en-KE")}
             <span className="ml-1 text-xs font-normal text-gray-500">
               / night
             </span>
@@ -128,6 +180,7 @@ function BookingForm({ stay, onClose }) {
                   value={checkIn}
                   onChange={(event) => {
                     setCheckIn(event.target.value);
+
                     if (checkOut && event.target.value >= checkOut) {
                       setCheckOut("");
                     }
@@ -151,7 +204,7 @@ function BookingForm({ stay, onClose }) {
                 <input
                   type="date"
                   required
-                  min={checkIn || today}
+                  min={checkIn ? checkIn : today}
                   value={checkOut}
                   onChange={(event) => setCheckOut(event.target.value)}
                   className="w-full rounded-lg border border-gray-200 py-2.5 pl-10 pr-2 text-sm outline-none focus:border-[#075f54]"
@@ -190,7 +243,7 @@ function BookingForm({ stay, onClose }) {
               <div className="flex justify-between text-sm text-gray-600">
                 <span>
                   {nights} {nights === 1 ? "night" : "nights"} × KSh{" "}
-                  {stay.price.toLocaleString("en-KE")}
+                  {displayPrice.toLocaleString("en-KE")}
                 </span>
 
                 <span>KSh {totalPrice.toLocaleString("en-KE")}</span>
@@ -198,19 +251,28 @@ function BookingForm({ stay, onClose }) {
 
               <div className="mt-3 flex justify-between border-t border-gray-200 pt-3 font-bold text-[#075f54]">
                 <span>Estimated total</span>
+
                 <span>KSh {totalPrice.toLocaleString("en-KE")}</span>
               </div>
             </div>
           )}
 
-          {error && <p className="text-sm text-red-600">{error}</p>}
+          {error && (
+            <p className="rounded-lg bg-red-50 p-3 text-sm text-red-600">
+              {error}
+            </p>
+          )}
 
           <button
             type="submit"
-            disabled={loading || nights <= 0}
+            disabled={loading || nights <= 0 || stay.isAvailable === false}
             className="w-full rounded-lg bg-[#075f54] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#064c44] disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {loading ? "Submitting..." : "Confirm booking"}
+            {loading
+              ? "Submitting..."
+              : stay.isAvailable === false
+                ? "Currently unavailable"
+                : "Confirm booking"}
           </button>
 
           <p className="text-center text-xs text-gray-400">
