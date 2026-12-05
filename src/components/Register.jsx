@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { createUserWithEmailAndPassword, updateProfile } from "firebase/auth";
-import { auth } from "../firebase";
+import { doc, setDoc, serverTimestamp } from "firebase/firestore";
+import { auth, db } from "../firebase";
 import { Compass, ArrowLeft, Eye, EyeOff, UserPlus } from "lucide-react";
 
 function Register() {
@@ -33,28 +34,54 @@ function Register() {
     setLoading(true);
 
     try {
+      // Create Firebase Authentication account
       const userCredential = await createUserWithEmailAndPassword(
         auth,
         email,
         password,
       );
 
-      await updateProfile(userCredential.user, {
+      const user = userCredential.user;
+
+      // Update customer display name
+      await updateProfile(user, {
         displayName: fullName,
       });
 
+      // Save customer profile in Firestore
+      await setDoc(doc(db, "users", user.uid), {
+        uid: user.uid,
+        fullName: fullName,
+        email: user.email,
+        role: "customer",
+        createdAt: serverTimestamp(),
+      });
+
+      // Redirect to customer dashboard
       navigate("/dashboard");
     } catch (error) {
+      console.error("Registration error:", error);
+
       switch (error.code) {
         case "auth/email-already-in-use":
           setMessage("This email address is already registered.");
           break;
+
         case "auth/invalid-email":
           setMessage("Please enter a valid email address.");
           break;
+
         case "auth/weak-password":
           setMessage("Please choose a stronger password.");
           break;
+
+        case "permission-denied":
+        case "firestore/permission-denied":
+          setMessage(
+            "Your account was created, but your profile could not be saved. Please contact support.",
+          );
+          break;
+
         default:
           setMessage("Registration failed. Please try again.");
       }
@@ -72,6 +99,7 @@ function Register() {
             <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#00515A] text-white">
               <Compass size={20} />
             </span>
+
             <span className="font-serif text-xl font-bold">ExploreKE</span>
           </Link>
 

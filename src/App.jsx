@@ -10,6 +10,7 @@ import Footer from "./components/Footer";
 import Register from "./components/Register";
 import ForgotPassword from "./components/ForgotPassword";
 import UserDashboard from "./components/UserDashboard";
+import AdminDashboard from "./components/AdminDashboard";
 
 function Home() {
   return (
@@ -29,6 +30,7 @@ function App() {
 
       <main>
         <Routes>
+          <Route path="/admin-dashboard" element={<AdminDashboard />} />
           <Route path="/dashboard" element={<UserDashboard />} />
           <Route path="/forgot-password" element={<ForgotPassword />} />
           <Route path="/register" element={<Register />} />

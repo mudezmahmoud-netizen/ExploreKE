@@ -23,3 +23,11 @@ dist-ssr
 *.sln
 *.sw?
 .env.local
+# Backend security
+server/node_modules/
+server/serviceAccountKey.json
+server/.env
+server/setAdmin.jsserver/serviceAccountKey.json.json
+server/serviceAccountKey.json
+.env
+.env.local
