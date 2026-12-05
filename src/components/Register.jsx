@@ -43,7 +43,7 @@ function Register() {
         displayName: fullName,
       });
 
-      navigate("/");
+      navigate("/dashboard");
     } catch (error) {
       switch (error.code) {
         case "auth/email-already-in-use":
