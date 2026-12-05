@@ -9,6 +9,7 @@ import TripPlanner from "./components/TripPlanner";
 import Footer from "./components/Footer";
 import Register from "./components/Register";
 import ForgotPassword from "./components/ForgotPassword";
+import UserDashboard from "./components/UserDashboard";
 
 function Home() {
   return (
@@ -28,6 +29,7 @@ function App() {
 
       <main>
         <Routes>
+          <Route path="/dashboard" element={<UserDashboard />} />
           <Route path="/forgot-password" element={<ForgotPassword />} />
           <Route path="/register" element={<Register />} />
           <Route path="/login" element={<Login />} />
