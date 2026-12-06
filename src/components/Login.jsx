@@ -11,6 +11,8 @@ import {
 
 import {
   signInWithEmailAndPassword,
+  signInWithPopup,
+  GoogleAuthProvider,
   setPersistence,
   browserLocalPersistence,
   browserSessionPersistence,
@@ -27,6 +29,55 @@ function Login() {
   const [password, setPassword] = useState("");
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
+  const handleGoogleSignIn = async () => {
+    setLoading(true);
+    setMessage("");
+
+    try {
+      await setPersistence(
+        auth,
+        rememberMe ? browserLocalPersistence : browserSessionPersistence,
+      );
+
+      const provider = new GoogleAuthProvider();
+      provider.setCustomParameters({
+        prompt: "select_account",
+      });
+
+      const result = await signInWithPopup(auth, provider);
+
+      const tokenResult = await result.user.getIdTokenResult(true);
+
+      if (tokenResult.claims.admin === true) {
+        navigate("/admin-dashboard");
+      } else {
+        navigate("/dashboard");
+      }
+    } catch (error) {
+      console.error("Google sign-in error:", error);
+
+      switch (error.code) {
+        case "auth/popup-closed-by-user":
+          setMessage("Google sign-in was cancelled.");
+          break;
+        case "auth/popup-blocked":
+          setMessage("Please allow popups for Google sign-in.");
+          break;
+        case "auth/unauthorized-domain":
+          setMessage("This website is not authorized for Google sign-in.");
+          break;
+        case "auth/account-exists-with-different-credential":
+          setMessage(
+            "An account already exists with this email. Please use your original sign-in method.",
+          );
+          break;
+        default:
+          setMessage("Google sign-in failed. Please try again.");
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -226,13 +277,12 @@ function Login() {
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <button
               type="button"
-              onClick={() =>
-                setMessage("Google sign-in will be configured later.")
-              }
-              className="flex items-center justify-center gap-2 rounded-full border border-[#BEC8CA] bg-[#EFF5F5] px-4 py-3 text-xs font-semibold transition hover:border-[#00515A]"
+              onClick={handleGoogleSignIn}
+              disabled={loading}
+              className="flex items-center justify-center gap-2 rounded-full border border-[#BEC8CA] bg-[#EFF5F5] px-4 py-3 text-xs font-semibold transition hover:border-[#00515A] disabled:cursor-not-allowed disabled:opacity-60"
             >
               <UserCircle size={18} className="text-[#00515A]" />
-              Google
+              {loading ? "Please wait..." : "Continue with Google"}
             </button>
 
             <button
