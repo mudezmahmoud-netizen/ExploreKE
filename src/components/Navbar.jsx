@@ -55,6 +55,9 @@ function Navbar() {
           <Link to="/about" className="nav-link">
             About
           </Link>
+          <Link to="/contact" className="nav-link">
+            Contact
+          </Link>
         </nav>
 
         <div className="hidden items-center gap-4 sm:flex">
@@ -100,6 +103,9 @@ function Navbar() {
           <button onClick={() => goToSection("planner")}>Trip Planner</button>
           <Link to="/about" onClick={() => setMenuOpen(false)}>
             About
+          </Link>
+          <Link to="/contact" onClick={() => setMenuOpen(false)}>
+            Contact
           </Link>
           <Link to="/saved" onClick={() => setMenuOpen(false)}>
             Saved Places
