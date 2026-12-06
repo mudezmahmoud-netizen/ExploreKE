@@ -147,6 +147,11 @@ function Hero() {
           <button
             type="button"
             aria-label="Explore Lamu"
+            onClick={() => {
+              document.getElementById("accommodation")?.scrollIntoView({
+                behavior: "smooth",
+              });
+            }}
             className="absolute bottom-5 right-4 grid h-9 w-9 place-items-center rounded-full bg-white text-[#075f54] transition hover:bg-[#075f54] hover:text-white"
           >
             <ArrowRight size={17} />
