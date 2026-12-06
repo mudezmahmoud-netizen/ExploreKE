@@ -1,4 +1,5 @@
 import { Routes, Route } from "react-router-dom";
+import Contact from "./components/Contact";
 import Login from "./components/Login";
 import About from "./components/About";
 import Navbar from "./components/Navbar";
@@ -11,7 +12,6 @@ import Register from "./components/Register";
 import ForgotPassword from "./components/ForgotPassword";
 import UserDashboard from "./components/UserDashboard";
 import AdminDashboard from "./components/AdminDashboard";
-
 function Home() {
   return (
     <>
@@ -30,6 +30,7 @@ function App() {
 
       <main>
         <Routes>
+          <Route path="/contact" element={<Contact />} />
           <Route path="/admin-dashboard" element={<AdminDashboard />} />
           <Route path="/dashboard" element={<UserDashboard />} />
           <Route path="/forgot-password" element={<ForgotPassword />} />
