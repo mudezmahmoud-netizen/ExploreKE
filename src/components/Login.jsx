@@ -1,13 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import {
-  Compass,
-  ArrowLeft,
-  Eye,
-  EyeOff,
-  UserCircle,
-  Smartphone,
-} from "lucide-react";
+import { Compass, ArrowLeft, Eye, EyeOff, UserCircle } from "lucide-react";
 
 import {
   signInWithEmailAndPassword,
@@ -29,6 +22,7 @@ function Login() {
   const [password, setPassword] = useState("");
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
+
   const handleGoogleSignIn = async () => {
     setLoading(true);
     setMessage("");
@@ -45,7 +39,6 @@ function Login() {
       });
 
       const result = await signInWithPopup(auth, provider);
-
       const tokenResult = await result.user.getIdTokenResult(true);
 
       if (tokenResult.claims.admin === true) {
@@ -97,7 +90,6 @@ function Login() {
         password,
       );
 
-      // Refresh the token and check administrator permissions
       const tokenResult = await userCredential.user.getIdTokenResult(true);
 
       if (tokenResult.claims.admin === true) {
@@ -165,8 +157,8 @@ function Login() {
             </h1>
 
             <p className="mt-2 text-sm leading-6 text-[#3F484A]">
-              Sign in to manage your saved itineraries, M-Pesa bookings, and
-              resident-rate stays.
+              Sign in to manage your saved itineraries, bookings, and
+              accommodation reservations.
             </p>
           </div>
 
@@ -273,29 +265,16 @@ function Login() {
             <div className="h-px flex-1 bg-[#DEE3E3]" />
           </div>
 
-          {/* Alternative Sign In */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <button
-              type="button"
-              onClick={handleGoogleSignIn}
-              disabled={loading}
-              className="flex items-center justify-center gap-2 rounded-full border border-[#BEC8CA] bg-[#EFF5F5] px-4 py-3 text-xs font-semibold transition hover:border-[#00515A] disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              <UserCircle size={18} className="text-[#00515A]" />
-              {loading ? "Please wait..." : "Continue with Google"}
-            </button>
-
-            <button
-              type="button"
-              onClick={() =>
-                setMessage("M-Pesa phone sign-in will be configured later.")
-              }
-              className="flex items-center justify-center gap-2 rounded-full border border-[#BEC8CA] bg-[#EFF5F5] px-4 py-3 text-xs font-semibold transition hover:border-[#00515A]"
-            >
-              <Smartphone size={18} className="text-[#A23E18]" />
-              M-Pesa Phone
-            </button>
-          </div>
+          {/* Google Sign In */}
+          <button
+            type="button"
+            onClick={handleGoogleSignIn}
+            disabled={loading}
+            className="flex w-full items-center justify-center gap-2 rounded-full border border-[#BEC8CA] bg-[#EFF5F5] px-4 py-3 text-xs font-semibold transition hover:border-[#00515A] disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            <UserCircle size={18} className="text-[#00515A]" />
+            {loading ? "Please wait..." : "Continue with Google"}
+          </button>
 
           {/* Register Link */}
           <div className="mt-7 border-t border-[#DEE3E3] pt-5 text-center">

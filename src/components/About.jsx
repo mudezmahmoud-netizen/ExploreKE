@@ -71,9 +71,9 @@ function About() {
 
               <div className="rounded-xl border border-[#dce9df] bg-[#edf5ef] p-3">
                 <h3 className="font-serif text-xl font-bold text-[#075f54]">
-                  M-Pesa
+                  Saved
                 </h3>
-                <p className="text-[10px] text-[#87938b]">Instant checkout</p>
+                <p className="text-[10px] text-[#87938b]">Trip planning</p>
               </div>
             </div>
           </div>
