@@ -3,10 +3,9 @@ import { useNavigate } from "react-router-dom";
 import { auth, db } from "../firebase";
 import {
   collection,
-  addDoc,
-  serverTimestamp,
   doc,
-  getDoc,
+  runTransaction,
+  serverTimestamp,
 } from "firebase/firestore";
 import { X, CalendarDays, Users, MapPin } from "lucide-react";
 
@@ -19,18 +18,46 @@ function BookingForm({ stay, onClose }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  const today = new Date().toISOString().split("T")[0];
+  // Format today's date using the local calendar.
+  const now = new Date();
+  const today = [
+    now.getFullYear(),
+    String(now.getMonth() + 1).padStart(2, "0"),
+    String(now.getDate()).padStart(2, "0"),
+  ].join("-");
 
-  const nights =
-    checkIn && checkOut
-      ? Math.ceil(
-          (new Date(`${checkOut}T00:00:00`) - new Date(`${checkIn}T00:00:00`)) /
-            (1000 * 60 * 60 * 24),
-        )
-      : 0;
+  // Calculate nights using UTC to avoid daylight-saving date errors.
+  const getNights = (start, end) => {
+    if (!start || !end) return 0;
+
+    const startTime = Date.parse(`${start}T00:00:00Z`);
+    const endTime = Date.parse(`${end}T00:00:00Z`);
+
+    return Math.round((endTime - startTime) / 86400000);
+  };
+
+  const nights = getNights(checkIn, checkOut);
 
   const displayPrice = Number(stay.price) || 0;
   const totalPrice = nights > 0 ? nights * displayPrice : 0;
+
+  // Generate every occupied night.
+  // The checkout date is deliberately excluded.
+  const getNightDates = (start, numberOfNights) => {
+    const dates = [];
+    const [year, month, day] = start.split("-").map(Number);
+
+    const startDate = new Date(Date.UTC(year, month - 1, day));
+
+    for (let i = 0; i < numberOfNights; i++) {
+      const date = new Date(startDate);
+      date.setUTCDate(date.getUTCDate() + i);
+
+      dates.push(date.toISOString().slice(0, 10));
+    }
+
+    return dates;
+  };
 
   const handleBooking = async (event) => {
     event.preventDefault();
@@ -40,11 +67,6 @@ function BookingForm({ stay, onClose }) {
     if (!user) {
       alert("Please log in before making a booking.");
       navigate("/login");
-      return;
-    }
-
-    if (stay.isAvailable === false) {
-      setError("This accommodation is currently unavailable.");
       return;
     }
 
@@ -58,59 +80,110 @@ function BookingForm({ stay, onClose }) {
       return;
     }
 
+    // Firestore transactions have a write limit.
+    // We allow a maximum stay of 90 nights.
+    if (nights > 90) {
+      setError("Bookings cannot exceed 90 nights.");
+      return;
+    }
+
+    if (stay.isAvailable === false) {
+      setError("This accommodation is currently unavailable.");
+      return;
+    }
+
     setLoading(true);
     setError("");
 
     try {
-      // Get the latest accommodation details from Firestore
-      const accommodationRef = doc(db, "accommodations", String(stay.id));
+      const accommodationId = String(stay.id);
 
-      const accommodationSnapshot = await getDoc(accommodationRef);
+      const accommodationRef = doc(db, "accommodations", accommodationId);
 
-      // Ensure the accommodation still exists
-      if (!accommodationSnapshot.exists()) {
-        setError(
-          "This accommodation is no longer available. Please refresh the page.",
+      // Generate the booking ID before starting the transaction.
+      const bookingRef = doc(collection(db, "users", user.uid, "bookings"));
+
+      const nightDates = getNightDates(checkIn, nights);
+
+      const reservationRefs = nightDates.map((date) =>
+        doc(db, "accommodationReservations", accommodationId, "dates", date),
+      );
+
+      await runTransaction(db, async (transaction) => {
+        // READ 1: Get the latest accommodation information.
+        const accommodationSnapshot = await transaction.get(accommodationRef);
+
+        if (!accommodationSnapshot.exists()) {
+          throw new Error(
+            "This accommodation no longer exists. Please refresh the page.",
+          );
+        }
+
+        const latestStay = accommodationSnapshot.data();
+
+        if (latestStay.isAvailable === false) {
+          throw new Error(
+            "Sorry, this accommodation is currently unavailable.",
+          );
+        }
+
+        const latestPrice = Number(latestStay.price);
+
+        if (!Number.isFinite(latestPrice) || latestPrice < 0) {
+          throw new Error("The accommodation price is invalid.");
+        }
+
+        // READ 2: Check every requested night before writing anything.
+        const reservationSnapshots = [];
+
+        for (const reservationRef of reservationRefs) {
+          const reservationSnapshot = await transaction.get(reservationRef);
+
+          reservationSnapshots.push(reservationSnapshot);
+        }
+
+        // Reject the booking if any requested night is occupied.
+        const conflictIndex = reservationSnapshots.findIndex((snapshot) =>
+          snapshot.exists(),
         );
-        return;
-      }
 
-      const latestStay = accommodationSnapshot.data();
+        if (conflictIndex !== -1) {
+          throw new Error(
+            `Sorry, this accommodation is already reserved for ${nightDates[conflictIndex]}. Please choose different dates.`,
+          );
+        }
 
-      // Check the latest availability
-      if (latestStay.isAvailable === false) {
-        setError(
-          "Sorry, this accommodation is currently unavailable for booking.",
-        );
-        return;
-      }
+        const latestTotalPrice = nights * latestPrice;
 
-      // Use the latest price stored in Firestore
-      const latestPrice = Number(latestStay.price);
+        // WRITE 1: Save the customer's booking.
+        transaction.set(bookingRef, {
+          userId: user.uid,
+          accommodationId,
+          accommodationName: latestStay.name || stay.name,
+          location: latestStay.location || stay.location,
+          image: latestStay.image || stay.image || "",
+          pricePerNight: latestPrice,
+          checkIn,
+          checkOut,
+          guests: Number(guests),
+          nights,
+          totalPrice: latestTotalPrice,
+          currency: "KES",
+          status: "pending",
+          createdAt: serverTimestamp(),
+        });
 
-      if (!Number.isFinite(latestPrice) || latestPrice < 0) {
-        setError("The accommodation price is currently invalid.");
-        return;
-      }
-
-      const latestTotalPrice = nights * latestPrice;
-
-      // Save booking under the customer's account
-      await addDoc(collection(db, "users", user.uid, "bookings"), {
-        userId: user.uid,
-        accommodationId: String(stay.id),
-        accommodationName: latestStay.name || stay.name,
-        location: latestStay.location || stay.location,
-        image: latestStay.image || stay.image || "",
-        pricePerNight: latestPrice,
-        checkIn,
-        checkOut,
-        guests: Number(guests),
-        nights,
-        totalPrice: latestTotalPrice,
-        currency: "KES",
-        status: "pending",
-        createdAt: serverTimestamp(),
+        // WRITE 2: Reserve each night for this booking.
+        nightDates.forEach((date, index) => {
+          transaction.set(reservationRefs[index], {
+            accommodationId,
+            bookingId: bookingRef.id,
+            checkIn,
+            checkOut,
+            status: "pending",
+            createdAt: serverTimestamp(),
+          });
+        });
       });
 
       alert("Your booking request has been submitted!");
@@ -119,7 +192,10 @@ function BookingForm({ stay, onClose }) {
       navigate("/dashboard");
     } catch (error) {
       console.error("Booking error:", error);
-      setError("Unable to submit your booking. Please try again.");
+
+      setError(
+        error.message || "Unable to submit your booking. Please try again.",
+      );
     } finally {
       setLoading(false);
     }
