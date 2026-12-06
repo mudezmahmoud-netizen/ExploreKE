@@ -14,6 +14,7 @@ import {
   addDoc,
   setDoc,
   deleteDoc,
+  runTransaction,
 } from "firebase/firestore";
 
 import {
@@ -245,10 +246,82 @@ function AdminDashboard() {
         String(booking.id),
       );
 
-      await updateDoc(bookingRef, {
-        status: newStatus,
-        updatedAt: serverTimestamp(),
-      });
+      if (newStatus === "confirmed") {
+        await updateDoc(bookingRef, {
+          status: "confirmed",
+          updatedAt: serverTimestamp(),
+        });
+      } else if (newStatus === "cancelled") {
+        const accommodationId = String(booking.accommodationId);
+
+        if (!accommodationId || !booking.checkIn || !booking.checkOut) {
+          throw new Error("Booking accommodation or dates are missing.");
+        }
+
+        // Generate all reserved nights. Checkout day is excluded.
+        const dates = [];
+        const currentDate = new Date(`${booking.checkIn}T00:00:00.000Z`);
+        const checkoutDate = new Date(`${booking.checkOut}T00:00:00.000Z`);
+
+        if (
+          Number.isNaN(currentDate.getTime()) ||
+          Number.isNaN(checkoutDate.getTime()) ||
+          currentDate >= checkoutDate
+        ) {
+          throw new Error("The booking dates are invalid.");
+        }
+
+        while (currentDate < checkoutDate) {
+          dates.push(currentDate.toISOString().slice(0, 10));
+          currentDate.setUTCDate(currentDate.getUTCDate() + 1);
+        }
+
+        await runTransaction(db, async (transaction) => {
+          // Read the booking first.
+          const bookingSnapshot = await transaction.get(bookingRef);
+
+          if (!bookingSnapshot.exists()) {
+            throw new Error("This booking could not be found.");
+          }
+
+          if (bookingSnapshot.data().status !== "pending") {
+            throw new Error("This booking is no longer pending.");
+          }
+
+          // Read all reservation documents before performing writes.
+          const reservationRefs = dates.map((date) =>
+            doc(
+              db,
+              "accommodationReservations",
+              accommodationId,
+              "dates",
+              date,
+            ),
+          );
+
+          const reservationSnapshots = await Promise.all(
+            reservationRefs.map((reservationRef) =>
+              transaction.get(reservationRef),
+            ),
+          );
+
+          // Update the booking.
+          transaction.update(bookingRef, {
+            status: "cancelled",
+            updatedAt: serverTimestamp(),
+          });
+
+          // Delete only dates belonging to this booking.
+          reservationSnapshots.forEach((reservationSnapshot, index) => {
+            if (
+              reservationSnapshot.exists() &&
+              reservationSnapshot.data().bookingId === booking.id
+            ) {
+              transaction.delete(reservationRefs[index]);
+            }
+          });
+        });
+      }
 
       setBookings((previousBookings) =>
         previousBookings.map((item) =>
@@ -259,7 +332,7 @@ function AdminDashboard() {
       alert(
         newStatus === "confirmed"
           ? "Booking confirmed successfully!"
-          : "Booking rejected successfully!",
+          : "Booking cancelled and reserved dates released successfully!",
       );
     } catch (error) {
       console.error("Booking update error:", error);
