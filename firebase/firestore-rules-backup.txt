@@ -1,0 +1,202 @@
+
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Check whether someone is signed in.
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // Admin access uses your Firebase custom claim.
+    function isAdmin() {
+      return isSignedIn()
+        && request.auth.token.admin == true;
+    }
+
+    // USER PROFILES
+    match /users/{userId} {
+
+      allow create: if isSignedIn()
+        && request.auth.uid == userId
+        && request.resource.data.role == "customer"
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.keys().hasAll([
+          "uid", "fullName", "email", "role", "createdAt"
+        ])
+        && request.resource.data.keys().hasOnly([
+          "uid", "fullName", "email", "role", "createdAt"
+        ]);
+
+      allow read: if isSignedIn()
+        && (
+          request.auth.uid == userId
+          || isAdmin()
+        );
+    }
+
+    // SAVED ACCOMMODATIONS
+    match /users/{userId}/savedAccommodations/{stayId} {
+
+      allow read, write: if isSignedIn()
+        && request.auth.uid == userId;
+    }
+
+    // CUSTOMER BOOKINGS
+    match /users/{userId}/bookings/{bookingId} {
+
+      // Customers can read their own bookings.
+      // Admins can read all bookings.
+      allow read: if isSignedIn()
+        && (
+          request.auth.uid == userId
+          || isAdmin()
+        );
+
+      // Customers can create only their own pending bookings.
+      allow create: if isSignedIn()
+        && request.auth.uid == userId
+        && request.resource.data.userId == userId
+        && request.resource.data.status == "pending"
+        && request.resource.data.currency == "KES"
+        && request.resource.data.checkIn is string
+        && request.resource.data.checkOut is string
+        && request.resource.data.checkOut > request.resource.data.checkIn
+        && request.resource.data.nights > 0
+        && request.resource.data.nights <= 90
+        && request.resource.data.guests >= 1
+        && request.resource.data.guests <= 8
+        && request.resource.data.keys().hasAll([
+          "userId",
+          "accommodationId",
+          "accommodationName",
+          "location",
+          "image",
+          "pricePerNight",
+          "checkIn",
+          "checkOut",
+          "guests",
+          "nights",
+          "totalPrice",
+          "currency",
+          "status",
+          "createdAt"
+        ])
+        && request.resource.data.keys().hasOnly([
+          "userId",
+          "accommodationId",
+          "accommodationName",
+          "location",
+          "image",
+          "pricePerNight",
+          "checkIn",
+          "checkOut",
+          "guests",
+          "nights",
+          "totalPrice",
+          "currency",
+          "status",
+          "createdAt"
+        ]);
+
+      // Only admins can update a pending booking's status.
+      allow update: if isAdmin()
+        && resource.data.status == "pending"
+        && request.resource.data.status in [
+          "confirmed",
+          "cancelled"
+        ]
+        && request.resource.data.diff(resource.data)
+          .affectedKeys()
+          .hasOnly(["status", "updatedAt"]);
+
+      // No customer or admin booking deletion through this rule.
+      allow delete: if false;
+    }
+
+    // ADMIN ACCESS TO BOOKINGS THROUGH COLLECTION GROUP QUERIES
+    match /{parentPath=**}/bookings/{bookingId} {
+
+      allow read: if isAdmin();
+
+      allow update: if isAdmin()
+        && resource.data.status == "pending"
+        && request.resource.data.status in [
+          "confirmed",
+          "cancelled"
+        ]
+        && request.resource.data.diff(resource.data)
+          .affectedKeys()
+          .hasOnly(["status", "updatedAt"]);
+    }
+
+    // ACCOMMODATIONS
+    match /accommodations/{accommodationId} {
+
+      // Visitors can view accommodation listings.
+      allow read: if true;
+
+      // Only admins can manage listings.
+      allow create, update, delete: if isAdmin();
+    }
+
+    // ACCOMMODATION RESERVATION DATES
+    match /accommodationReservations/{accommodationId}/dates/{dateId} {
+
+      // Signed-in customers need to read dates to check availability.
+      // Admins also need to read them when managing bookings.
+      allow read: if isSignedIn();
+
+      // A customer can reserve a date only when the matching
+      // booking is being created in the same transaction.
+      allow create: if isSignedIn()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.accommodationId == accommodationId
+        && request.resource.data.status == "pending"
+        && request.resource.data.keys().hasAll([
+          "accommodationId",
+          "bookingId",
+          "userId",
+          "checkIn",
+          "checkOut",
+          "status",
+          "createdAt"
+        ])
+        && request.resource.data.keys().hasOnly([
+          "accommodationId",
+          "bookingId",
+          "userId",
+          "checkIn",
+          "checkOut",
+          "status",
+          "createdAt"
+        ])
+        && dateId >= request.resource.data.checkIn
+        && dateId < request.resource.data.checkOut
+        && existsAfter(
+          /databases/$(database)/documents/users/$(request.auth.uid)/bookings/$(request.resource.data.bookingId)
+        )
+        && getAfter(
+          /databases/$(database)/documents/users/$(request.auth.uid)/bookings/$(request.resource.data.bookingId)
+        ).data.status == "pending"
+        && getAfter(
+          /databases/$(database)/documents/users/$(request.auth.uid)/bookings/$(request.resource.data.bookingId)
+        ).data.accommodationId == accommodationId
+        && getAfter(
+          /databases/$(database)/documents/users/$(request.auth.uid)/bookings/$(request.resource.data.bookingId)
+        ).data.checkIn == request.resource.data.checkIn
+        && getAfter(
+          /databases/$(database)/documents/users/$(request.auth.uid)/bookings/$(request.resource.data.bookingId)
+        ).data.checkOut == request.resource.data.checkOut;
+
+      // Only admins can delete reservation dates.
+      // Your admin cancellation code deletes dates belonging
+      // to the booking it is cancelling.
+      allow delete: if isAdmin();
+
+      // Reservation dates cannot be edited directly.
+      allow update: if false;
+    }
+  }
+}
