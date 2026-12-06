@@ -36,6 +36,8 @@ import {
   EyeOff,
   Save,
   BedDouble,
+  MessageSquare,
+  Search,
 } from "lucide-react";
 
 const emptyAccommodation = {
@@ -62,6 +64,7 @@ function AdminDashboard() {
   const [processingBookingId, setProcessingBookingId] = useState(null);
   const [bookingSearch, setBookingSearch] = useState("");
   const [bookingStatusFilter, setBookingStatusFilter] = useState("all");
+
   // Customer states
   const [customers, setCustomers] = useState([]);
   const [customersLoading, setCustomersLoading] = useState(true);
@@ -84,6 +87,14 @@ function AdminDashboard() {
     useState(emptyAccommodation);
   const [savingAccommodation, setSavingAccommodation] = useState(false);
   const [deletingAccommodationId, setDeletingAccommodationId] = useState(null);
+
+  // Contact message states
+  const [contactMessages, setContactMessages] = useState([]);
+  const [messagesLoading, setMessagesLoading] = useState(true);
+  const [messagesError, setMessagesError] = useState("");
+  const [messageSearch, setMessageSearch] = useState("");
+  const [messageStatusFilter, setMessageStatusFilter] = useState("all");
+  const [processingMessageId, setProcessingMessageId] = useState(null);
 
   // Verify administrator access
   useEffect(() => {
@@ -227,6 +238,41 @@ function AdminDashboard() {
     fetchAccommodations();
   }, [isAdmin]);
 
+  // Fetch contact messages
+  useEffect(() => {
+    if (!isAdmin) return;
+
+    const fetchContactMessages = async () => {
+      setMessagesLoading(true);
+      setMessagesError("");
+
+      try {
+        const messagesRef = collection(db, "contactMessages");
+        const snapshot = await getDocs(messagesRef);
+
+        const messageList = snapshot.docs.map((messageDoc) => ({
+          id: messageDoc.id,
+          ...messageDoc.data(),
+        }));
+
+        messageList.sort((a, b) => {
+          const dateA = a.createdAt?.seconds || 0;
+          const dateB = b.createdAt?.seconds || 0;
+          return dateB - dateA;
+        });
+
+        setContactMessages(messageList);
+      } catch (error) {
+        console.error("Contact messages loading error:", error);
+        setMessagesError("Unable to load contact messages.");
+      } finally {
+        setMessagesLoading(false);
+      }
+    };
+
+    fetchContactMessages();
+  }, [isAdmin]);
+
   // Confirm or reject a booking
   const handleBookingStatus = async (booking, newStatus) => {
     if (booking.status !== "pending") return;
@@ -255,7 +301,7 @@ function AdminDashboard() {
       } else if (newStatus === "cancelled") {
         const accommodationId = String(booking.accommodationId);
 
-        if (!accommodationId || !booking.checkIn || !booking.checkOut) {
+        if (!booking.accommodationId || !booking.checkIn || !booking.checkOut) {
           throw new Error("Booking accommodation or dates are missing.");
         }
 
@@ -278,7 +324,6 @@ function AdminDashboard() {
         }
 
         await runTransaction(db, async (transaction) => {
-          // Read the booking first.
           const bookingSnapshot = await transaction.get(bookingRef);
 
           if (!bookingSnapshot.exists()) {
@@ -289,7 +334,6 @@ function AdminDashboard() {
             throw new Error("This booking is no longer pending.");
           }
 
-          // Read all reservation documents before performing writes.
           const reservationRefs = dates.map((date) =>
             doc(
               db,
@@ -306,13 +350,11 @@ function AdminDashboard() {
             ),
           );
 
-          // Update the booking.
           transaction.update(bookingRef, {
             status: "cancelled",
             updatedAt: serverTimestamp(),
           });
 
-          // Delete only dates belonging to this booking.
           reservationSnapshots.forEach((reservationSnapshot, index) => {
             if (
               reservationSnapshot.exists() &&
@@ -343,7 +385,7 @@ function AdminDashboard() {
     }
   };
 
-  // Format registration date
+  // Format dates
   const formatDate = (timestamp) => {
     if (!timestamp) return "Not available";
 
@@ -398,7 +440,7 @@ function AdminDashboard() {
     setSavedError("");
   };
 
-  // Open the accommodation form for a new listing
+  // Open accommodation form for a new listing
   const handleAddAccommodation = () => {
     setEditingAccommodationId(null);
     setAccommodationForm(emptyAccommodation);
@@ -406,7 +448,7 @@ function AdminDashboard() {
     setShowAccommodationForm(true);
   };
 
-  // Open the accommodation form to edit a listing
+  // Open accommodation form to edit a listing
   const handleEditAccommodation = (stay) => {
     setEditingAccommodationId(String(stay.id));
 
@@ -426,7 +468,7 @@ function AdminDashboard() {
     setShowAccommodationForm(true);
   };
 
-  // Handle accommodation form input changes
+  // Handle accommodation form changes
   const handleAccommodationInput = (event) => {
     const { name, value, type, checked } = event.target;
 
@@ -555,16 +597,13 @@ function AdminDashboard() {
     }
   };
 
-  // Delete an accommodation
-
+  // Delete accommodation
   const handleDeleteAccommodation = async (stay) => {
-    // Make sure bookings have loaded before checking.
     if (bookingsLoading || bookingsError) {
       alert("Please wait until bookings have loaded before deleting.");
       return;
     }
 
-    // Check whether this accommodation has active bookings.
     const hasActiveBookings = bookings.some(
       (booking) =>
         String(booking.accommodationId) === String(stay.id) &&
@@ -599,6 +638,53 @@ function AdminDashboard() {
       alert("Unable to delete accommodation. Please try again.");
     } finally {
       setDeletingAccommodationId(null);
+    }
+  };
+
+  // Update contact message status
+  const handleMessageStatus = async (message, newStatus) => {
+    try {
+      setProcessingMessageId(message.id);
+
+      await updateDoc(doc(db, "contactMessages", message.id), {
+        status: newStatus,
+        updatedAt: serverTimestamp(),
+      });
+
+      setContactMessages((previousMessages) =>
+        previousMessages.map((item) =>
+          item.id === message.id ? { ...item, status: newStatus } : item,
+        ),
+      );
+    } catch (error) {
+      console.error("Message status update error:", error);
+      alert("Unable to update message status. Please try again.");
+    } finally {
+      setProcessingMessageId(null);
+    }
+  };
+
+  // Delete contact message
+  const handleDeleteMessage = async (message) => {
+    const confirmed = window.confirm(
+      `Are you sure you want to delete the message from ${message.fullName || "this sender"}?`,
+    );
+
+    if (!confirmed) return;
+
+    try {
+      setProcessingMessageId(message.id);
+
+      await deleteDoc(doc(db, "contactMessages", message.id));
+
+      setContactMessages((previousMessages) =>
+        previousMessages.filter((item) => item.id !== message.id),
+      );
+    } catch (error) {
+      console.error("Message deletion error:", error);
+      alert("Unable to delete this message. Please try again.");
+    } finally {
+      setProcessingMessageId(null);
     }
   };
 
@@ -640,6 +726,7 @@ function AdminDashboard() {
     ? bookings.filter((booking) => booking.customerUid === selectedCustomer.id)
     : [];
 
+  // Filter bookings
   const filteredBookings = bookings.filter((booking) => {
     const customer = customers.find((item) => item.id === booking.customerUid);
 
@@ -657,6 +744,27 @@ function AdminDashboard() {
 
     return matchesSearch && matchesStatus;
   });
+
+  // Filter contact messages
+  const filteredMessages = contactMessages.filter((message) => {
+    const searchText = messageSearch.toLowerCase().trim();
+
+    const matchesSearch =
+      !searchText ||
+      message.fullName?.toLowerCase().includes(searchText) ||
+      message.contact?.toLowerCase().includes(searchText) ||
+      message.topic?.toLowerCase().includes(searchText) ||
+      message.message?.toLowerCase().includes(searchText);
+
+    const matchesStatus =
+      messageStatusFilter === "all" || message.status === messageStatusFilter;
+
+    return matchesSearch && matchesStatus;
+  });
+
+  const newMessagesCount = contactMessages.filter(
+    (message) => message.status === "new",
+  ).length;
 
   return (
     <div className="min-h-screen bg-[#F5FAFA] p-4 sm:p-6">
@@ -1209,6 +1317,193 @@ function AdminDashboard() {
         )}
       </section>
 
+      {/* Contact Messages Management */}
+      <section className="mt-8 rounded-xl border border-[#DEE3E3] bg-white p-6">
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h2 className="flex items-center gap-2 text-xl font-bold text-[#00515A]">
+              <MessageSquare size={22} />
+              Contact Messages
+            </h2>
+
+            <p className="mt-2 text-sm text-gray-500">
+              View and manage messages submitted through the ExploreKE contact
+              form.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap gap-3">
+            <div className="rounded-lg bg-[#EFF5F5] px-4 py-3">
+              <p className="text-xs text-gray-500">Total Messages</p>
+              <p className="text-xl font-bold text-[#00515A]">
+                {messagesLoading ? "..." : contactMessages.length}
+              </p>
+            </div>
+
+            <div className="rounded-lg bg-amber-50 px-4 py-3">
+              <p className="text-xs text-gray-500">New Messages</p>
+              <p className="text-xl font-bold text-amber-600">
+                {messagesLoading ? "..." : newMessagesCount}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Search and filter */}
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="relative">
+            <Search
+              size={18}
+              className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
+            />
+            <input
+              type="text"
+              value={messageSearch}
+              onChange={(event) => setMessageSearch(event.target.value)}
+              placeholder="Search name, contact, topic or message..."
+              className="w-full rounded-lg border border-gray-300 py-3 pl-10 pr-4 outline-none focus:border-[#00515A]"
+            />
+          </div>
+
+          <select
+            value={messageStatusFilter}
+            onChange={(event) => setMessageStatusFilter(event.target.value)}
+            className="w-full rounded-lg border border-gray-300 bg-white px-4 py-3 outline-none focus:border-[#00515A]"
+          >
+            <option value="all">All Messages</option>
+            <option value="new">New</option>
+            <option value="read">Read</option>
+            <option value="resolved">Resolved</option>
+          </select>
+        </div>
+
+        <p className="mt-3 text-sm text-gray-500">
+          Showing {filteredMessages.length} of {contactMessages.length} messages
+        </p>
+
+        {messagesLoading && (
+          <p className="py-8 text-center text-gray-500">
+            Loading contact messages...
+          </p>
+        )}
+
+        {messagesError && (
+          <p className="mt-5 rounded-lg bg-red-50 p-4 text-sm text-red-600">
+            {messagesError}
+          </p>
+        )}
+
+        {!messagesLoading && !messagesError && contactMessages.length === 0 && (
+          <div className="py-12 text-center">
+            <Mail size={40} className="mx-auto mb-3 text-gray-300" />
+
+            <h3 className="font-semibold text-gray-700">
+              No Contact Messages Yet
+            </h3>
+
+            <p className="mt-2 text-sm text-gray-500">
+              Messages submitted through your Contact page will appear here.
+            </p>
+          </div>
+        )}
+
+        {!messagesLoading && !messagesError && filteredMessages.length > 0 && (
+          <div className="mt-6 space-y-5">
+            {filteredMessages.map((message) => (
+              <div
+                key={message.id}
+                className="rounded-xl border border-gray-200 p-5 transition hover:border-[#B8CECC]"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h3 className="font-bold text-[#00515A]">
+                      {message.fullName || "Unknown Sender"}
+                    </h3>
+
+                    <p className="mt-1 text-sm text-gray-500">
+                      {message.contact || "No contact information"}
+                    </p>
+                  </div>
+
+                  <span
+                    className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                      message.status === "resolved"
+                        ? "bg-green-100 text-green-700"
+                        : message.status === "read"
+                          ? "bg-blue-100 text-blue-700"
+                          : "bg-amber-100 text-amber-700"
+                    }`}
+                  >
+                    {message.status || "new"}
+                  </span>
+                </div>
+
+                <div className="mt-4 grid gap-2 text-sm text-gray-600 sm:grid-cols-2">
+                  <p>
+                    <strong>Topic:</strong> {message.topic || "General enquiry"}
+                  </p>
+
+                  <p>
+                    <strong>Date:</strong> {formatDate(message.createdAt)}
+                  </p>
+                </div>
+
+                <div className="mt-4 rounded-lg bg-[#F5FAFA] p-4">
+                  <p className="whitespace-pre-wrap text-sm leading-7 text-gray-700">
+                    {message.message}
+                  </p>
+                </div>
+
+                <div className="mt-5 flex flex-wrap items-center gap-3">
+                  <label
+                    htmlFor={`message-status-${message.id}`}
+                    className="text-sm font-semibold text-gray-600"
+                  >
+                    Update Status:
+                  </label>
+
+                  <select
+                    id={`message-status-${message.id}`}
+                    value={message.status || "new"}
+                    disabled={processingMessageId === message.id}
+                    onChange={(event) =>
+                      handleMessageStatus(message, event.target.value)
+                    }
+                    className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm outline-none focus:border-[#00515A] disabled:opacity-50"
+                  >
+                    <option value="new">New</option>
+                    <option value="read">Read</option>
+                    <option value="resolved">Resolved</option>
+                  </select>
+
+                  <button
+                    onClick={() => handleDeleteMessage(message)}
+                    disabled={processingMessageId === message.id}
+                    className="flex items-center gap-2 rounded-lg bg-red-50 px-4 py-2 text-sm font-semibold text-red-600 transition hover:bg-red-100 disabled:opacity-50"
+                  >
+                    <Trash2 size={15} />
+                    Delete
+                  </button>
+
+                  {processingMessageId === message.id && (
+                    <span className="text-xs text-gray-500">Processing...</span>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {!messagesLoading &&
+          !messagesError &&
+          contactMessages.length > 0 &&
+          filteredMessages.length === 0 && (
+            <p className="py-8 text-center text-gray-500">
+              No messages match your search or selected filter.
+            </p>
+          )}
+      </section>
+
       {/* Booking Management */}
       <section className="mt-8 rounded-xl border border-[#DEE3E3] bg-white p-6">
         <h2 className="text-xl font-bold text-[#00515A]">Booking Management</h2>
@@ -1337,6 +1632,7 @@ function AdminDashboard() {
               )}
             </div>
           ))}
+
           {!bookingsLoading &&
             !bookingsError &&
             filteredBookings.length === 0 && (
@@ -1546,33 +1842,35 @@ function AdminDashboard() {
                   </p>
                 )}
 
-              {!savedLoading && savedAccommodations.length > 0 && (
-                <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                  {savedAccommodations.map((stay) => (
-                    <div
-                      key={stay.id}
-                      className="rounded-xl border border-gray-200 p-4"
-                    >
-                      <h4 className="font-semibold text-[#00515A]">
-                        {stay.name ||
-                          stay.accommodationName ||
-                          "Saved Accommodation"}
-                      </h4>
+              {!savedLoading &&
+                !savedError &&
+                savedAccommodations.length > 0 && (
+                  <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                    {savedAccommodations.map((stay) => (
+                      <div
+                        key={stay.id}
+                        className="rounded-xl border border-gray-200 p-4"
+                      >
+                        <h4 className="font-semibold text-[#00515A]">
+                          {stay.name ||
+                            stay.accommodationName ||
+                            "Saved Accommodation"}
+                        </h4>
 
-                      <p className="mt-1 flex items-center gap-1 text-sm text-gray-500">
-                        <MapPin size={14} />
-                        {stay.location || "Location unavailable"}
-                      </p>
-
-                      {stay.price != null && (
-                        <p className="mt-2 text-sm font-semibold">
-                          KES {Number(stay.price).toLocaleString()}
+                        <p className="mt-1 flex items-center gap-1 text-sm text-gray-500">
+                          <MapPin size={14} />
+                          {stay.location || "Location unavailable"}
                         </p>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
+
+                        {stay.price != null && (
+                          <p className="mt-2 text-sm font-semibold">
+                            KES {Number(stay.price).toLocaleString()}
+                          </p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
             </section>
 
             {/* Modal Footer */}
