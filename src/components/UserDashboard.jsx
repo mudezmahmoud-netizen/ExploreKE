@@ -7,7 +7,8 @@ import {
   getDocs,
   doc,
   deleteDoc,
-  updateDoc,
+  runTransaction,
+  serverTimestamp,
 } from "firebase/firestore";
 import {
   Compass,
@@ -202,7 +203,7 @@ function UserDashboard() {
       setRemovingId(null);
     }
   };
-  // Cancel a pending booking
+  // Cancel a pending booking and release its reserved nights atomically.
   const handleCancelBooking = async (bookingId) => {
     if (!user) return;
 
@@ -215,9 +216,76 @@ function UserDashboard() {
     try {
       const bookingRef = doc(db, "users", user.uid, "bookings", bookingId);
 
-      await updateDoc(bookingRef, {
-        status: "cancelled",
-        cancelledAt: new Date(),
+      await runTransaction(db, async (transaction) => {
+        // Read the booking first and confirm that it can still be cancelled.
+        const bookingSnapshot = await transaction.get(bookingRef);
+
+        if (!bookingSnapshot.exists()) {
+          throw new Error("This booking could not be found.");
+        }
+
+        const booking = bookingSnapshot.data();
+
+        if ((booking.status || "pending").toLowerCase() !== "pending") {
+          throw new Error("Only pending bookings can be cancelled.");
+        }
+
+        if (!booking.accommodationId || !booking.checkIn || !booking.checkOut) {
+          throw new Error(
+            "This booking is missing its accommodation or date information.",
+          );
+        }
+
+        // Reservations are stored for each night, excluding the checkout date.
+        const startDate = new Date(`${booking.checkIn}T00:00:00.000Z`);
+        const endDate = new Date(`${booking.checkOut}T00:00:00.000Z`);
+
+        if (
+          Number.isNaN(startDate.getTime()) ||
+          Number.isNaN(endDate.getTime()) ||
+          endDate <= startDate
+        ) {
+          throw new Error("This booking has invalid check-in or check-out dates.");
+        }
+
+        const reservationRefs = [];
+        const currentDate = new Date(startDate);
+
+        while (currentDate < endDate) {
+          const dateKey = currentDate.toISOString().slice(0, 10);
+          reservationRefs.push(
+            doc(
+              db,
+              "accommodationReservations",
+              String(booking.accommodationId),
+              "dates",
+              dateKey,
+            ),
+          );
+          currentDate.setUTCDate(currentDate.getUTCDate() + 1);
+        }
+
+        // Complete every read before performing any transaction writes.
+        const reservationSnapshots = await Promise.all(
+          reservationRefs.map((reservationRef) => transaction.get(reservationRef)),
+        );
+
+        transaction.update(bookingRef, {
+          status: "cancelled",
+          cancelledAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+
+        reservationSnapshots.forEach((reservationSnapshot) => {
+          if (!reservationSnapshot.exists()) return;
+
+          const reservation = reservationSnapshot.data();
+
+          // Never remove a date that has since been assigned to another booking.
+          if (reservation.bookingId === bookingId) {
+            transaction.delete(reservationSnapshot.ref);
+          }
+        });
       });
 
       setBookings((previous) =>
@@ -228,10 +296,10 @@ function UserDashboard() {
         ),
       );
 
-      alert("Your booking has been cancelled successfully.");
+      alert("Your booking has been cancelled and its reserved dates released.");
     } catch (error) {
       console.error("Booking cancellation error:", error);
-      alert("Unable to cancel this booking. Please try again.");
+      alert(error.message || "Unable to cancel this booking. Please try again.");
     }
   };
   // Logout
