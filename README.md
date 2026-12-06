@@ -4,21 +4,23 @@ ExploreKE is a travel discovery and trip-planning platform designed to help user
 
 The platform brings travel inspiration and trip planning together in one place, providing a convenient way to explore Kenya.
 
-##  Features
+## Features
 
 ### Customer Features
+
 - Browse and discover destinations across Kenya.
 - Explore accommodation options.
 - Discover activities and travel experiences.
-- Register and log in securely.
+- Register and log in securely using Firebase Authentication.
 - Save favourite destinations and accommodation.
-- Book accommodation.
+- Submit accommodation booking requests.
 - Create, edit, and delete planned trips.
 - Manage bookings and view saved destinations.
 - View and manage personal profile information.
 - Submit enquiries through the Contact page.
 
 ### Admin Features
+
 - Admin dashboard with platform statistics.
 - Manage accommodation listings.
 - View and manage customer records.
@@ -27,12 +29,14 @@ The platform brings travel inspiration and trip planning together in one place, 
 - Mark accommodation as unavailable when necessary.
 
 ### Other Features
+
 - Responsive design for desktop, tablet, and mobile.
 - Destination search and filtering.
-- Firebase authentication and Firestore database integration.
+- Firebase Authentication and Cloud Firestore integration.
 - User-friendly navigation and interface.
+- Separate customer and administrator dashboards.
 
-##  Technologies Used
+## Technologies Used
 
 - **React** – Building the user interface.
 - **JavaScript** – Application functionality.
@@ -43,7 +47,7 @@ The platform brings travel inspiration and trip planning together in one place, 
 - **Lucide React** – Icons.
 - **React Router** – Application navigation.
 
-##  Project Structure
+## Project Structure
 
 The project is organized into reusable components, pages, and supporting files.
 
@@ -56,10 +60,11 @@ ExploreKE/
 │   ├── components/
 │   ├── data/
 │   ├── pages/
-│   ├── firebase/
 │   ├── App.jsx
 │   ├── main.jsx
 │   └── index.css
+├── firebase/
+├── screenshots/
 ├── .gitignore
 ├── index.html
 ├── package.json
@@ -68,9 +73,9 @@ ExploreKE/
 └── vite.config.js
 ```
 
-*Note: This is a representative structure. Adjust the folder names to match your actual project.*
+_Note: This is a representative structure. Some folders and files may differ in the actual project._
 
-##  Getting Started
+## Getting Started
 
 Follow these instructions to run ExploreKE on your computer.
 
@@ -87,7 +92,7 @@ Make sure you have installed:
 1. Clone the repository:
 
 ```bash
-git clone YOUR_GITHUB_REPOSITORY_URL
+git clone https://github.com/mudezmahmoud-netizen/ExploreKE.git
 ```
 
 2. Navigate into the project folder:
@@ -102,7 +107,7 @@ cd ExploreKE
 npm install
 ```
 
-4. Configure Firebase using your project's existing Firebase configuration.
+4. Configure Firebase using your own Firebase project configuration.
 
 5. Start the development server:
 
@@ -116,22 +121,22 @@ npm run dev
 http://localhost:5173
 ```
 
-##  Firebase Configuration
+## Firebase Configuration
 
 ExploreKE uses Firebase services for authentication and data storage.
 
 To configure Firebase:
 
 1. Create or open a project in the [Firebase Console](https://console.firebase.google.com/).
-2. Register your web application.
-3. Configure Firebase in the project's existing Firebase configuration file.
-4. Enable the authentication methods used by the application.
+2. Register a web application.
+3. Configure Firebase in the project's Firebase configuration file.
+4. Enable the authentication providers used by the application.
 5. Create a Cloud Firestore database.
 6. Configure Firestore security rules to protect user and administrator data.
 
-**Security note:** Never upload private service account credentials or other sensitive secrets to GitHub. Keep administrator privileges protected and use appropriate Firestore security rules.
+**Security note:** Never upload private service account credentials or other sensitive secrets to GitHub. Protect administrator privileges and use appropriate Firestore security rules.
 
-##  Building for Production
+## Building for Production
 
 To create an optimized production build, run:
 
@@ -147,34 +152,47 @@ To preview the production build locally:
 npm run preview
 ```
 
-##  Screenshots
+## Deployment
 
-Add screenshots of your completed application here.
+ExploreKE is deployed using Firebase Hosting.
 
-Suggested screenshots:
-
-- Homepage
-- Destinations and accommodation
-- About page
-- Contact page
-- Customer dashboard
-- Admin dashboard
-
-Example:
-
-
-![ExploreKE Homepage](screenshots/homepage.png)
-![ExploreKE Aboutpage](screenshots/Aboutpage.png)
-![ExploreKE Contactpage](<screenshots/Contact page.png>)
-![ExploreKE CustomerDashboardpage](<screenshots/Customer Dashboardpage.png>)
-![ExploreKE 1. Admin Dashboard](<screenshots/1. Admin Dashboardpage.png>)
-##  Live Demo
-
-**Live Website:** Add your deployed website URL here.
+**Live Website:** https://exploreke-a50d4.web.app
 
 **GitHub Repository:** https://github.com/mudezmahmoud-netizen/ExploreKE
 
-##  Project Objectives
+## Screenshots
+
+The following screenshots demonstrate the main pages and features of ExploreKE.
+
+### Homepage
+
+![ExploreKE Homepage](screenshots/homepage.png)
+
+### About Page
+
+![ExploreKE About Page](screenshots/Aboutpage.png)
+
+### Contact Page
+
+![ExploreKE Contact Page](<screenshots/Contact page.png>)
+
+### Customer Dashboard
+
+![ExploreKE Customer Dashboard](<screenshots/Customer Dashboardpage.png>)
+
+### Admin Dashboard
+
+![ExploreKE Admin Dashboard](<screenshots/1. Admin Dashboardpage.png>)
+
+### Login page
+
+![ExploreKE Loginpage](screenshots/Loginpage.png)
+
+### Register page
+
+![ExploreKE Registerpage](screenshots/Registerpage.png)
+
+## Project Objectives
 
 The main objectives of ExploreKE are:
 
@@ -184,35 +202,24 @@ The main objectives of ExploreKE are:
 - Provide an organized accommodation discovery and booking experience.
 - Demonstrate practical frontend development and Firebase integration skills.
 
-##  Author
+## Author
 
-**Name:** MAHMOUD MOHAMED.
+**Name:** Mahmoud Mohamed
 
 **Project:** ExploreKE – Travel Discovery Platform
 
 **Project Type:** Frontend Capstone Project
 
-**Project License:** 
-MIT License
+## License
+
+This project is licensed under the MIT License.
 
 Copyright (c) 2026 mudezmahmoud-netizen
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
 
-Made with love for exploring Kenya.
+Made with love for exploring Kenya. 🇰🇪
