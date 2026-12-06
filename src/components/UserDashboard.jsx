@@ -11,6 +11,7 @@ import {
   serverTimestamp,
   query,
   orderBy,
+  updateDoc,
 } from "firebase/firestore";
 import {
   Compass,
@@ -26,6 +27,7 @@ import {
   Star,
   Trash2,
   CalendarDays,
+  Pencil,
 } from "lucide-react";
 
 function getSavedImagePath(image) {
@@ -86,6 +88,9 @@ function UserDashboard() {
   const [plannedTrips, setPlannedTrips] = useState([]);
   const [tripsLoading, setTripsLoading] = useState(true);
   const [tripsError, setTripsError] = useState("");
+  const [editingTrip, setEditingTrip] = useState(null);
+  const [savingTrip, setSavingTrip] = useState(false);
+  const [deletingTripId, setDeletingTripId] = useState(null);
 
   // Authentication
   useEffect(() => {
@@ -274,7 +279,94 @@ function UserDashboard() {
       setRemovingId(null);
     }
   };
+  // Start editing a planned trip
+  const handleEditTrip = (trip) => {
+    setEditingTrip({
+      id: trip.id,
+      destination: trip.destination || "",
+      duration: trip.duration || "3 days",
+      travelDate: trip.travelDate || "",
+    });
+  };
 
+  // Save changes to Firebase
+  const handleSaveTrip = async (event) => {
+    event.preventDefault();
+
+    if (!user || !editingTrip) return;
+
+    if (!editingTrip.destination || !editingTrip.travelDate) {
+      alert("Please provide a destination and travel date.");
+      return;
+    }
+
+    setSavingTrip(true);
+
+    try {
+      const tripRef = doc(
+        db,
+        "users",
+        user.uid,
+        "plannedTrips",
+        editingTrip.id,
+      );
+
+      await updateDoc(tripRef, {
+        destination: editingTrip.destination,
+        duration: editingTrip.duration,
+        travelDate: editingTrip.travelDate,
+        updatedAt: serverTimestamp(),
+      });
+
+      setPlannedTrips((previous) =>
+        previous.map((trip) =>
+          trip.id === editingTrip.id ? { ...trip, ...editingTrip } : trip,
+        ),
+      );
+
+      setEditingTrip(null);
+      alert("Your trip has been updated successfully!");
+    } catch (error) {
+      console.error("Error updating trip:", error);
+      alert("Unable to update your trip. Please try again.");
+    } finally {
+      setSavingTrip(false);
+    }
+  };
+
+  // Delete a planned trip from Firebase
+  const handleDeleteTrip = async (tripId) => {
+    if (!user) return;
+
+    const confirmed = window.confirm(
+      "Are you sure you want to delete this planned trip?",
+    );
+
+    if (!confirmed) return;
+
+    setDeletingTripId(tripId);
+
+    try {
+      const tripRef = doc(db, "users", user.uid, "plannedTrips", tripId);
+
+      await deleteDoc(tripRef);
+
+      setPlannedTrips((previous) =>
+        previous.filter((trip) => trip.id !== tripId),
+      );
+
+      if (editingTrip?.id === tripId) {
+        setEditingTrip(null);
+      }
+
+      alert("Your planned trip has been deleted.");
+    } catch (error) {
+      console.error("Error deleting trip:", error);
+      alert("Unable to delete this trip. Please try again.");
+    } finally {
+      setDeletingTripId(null);
+    }
+  };
   // Cancel a pending booking and release its reserved nights
   const handleCancelBooking = async (bookingId) => {
     if (!user) return;
@@ -965,37 +1057,153 @@ function UserDashboard() {
                   {plannedTrips.map((trip) => (
                     <article
                       key={trip.id}
-                      className="rounded-xl border border-[#DEE3E3] bg-white p-6 shadow-sm transition hover:-translate-y-1 hover:shadow-lg"
+                      className="rounded-xl border border-[#DEE3E3] bg-white p-6 shadow-sm transition hover:shadow-lg"
                     >
-                      <div className="mb-5 flex h-12 w-12 items-center justify-center rounded-full bg-[#EFF5F5] text-[#00515A]">
-                        <Compass size={25} />
-                      </div>
+                      {editingTrip?.id === trip.id ? (
+                        <form onSubmit={handleSaveTrip}>
+                          <h3 className="mb-5 font-serif text-xl font-bold">
+                            Edit planned trip
+                          </h3>
 
-                      <h3 className="font-serif text-xl font-bold">
-                        {trip.destination || "Kenya Adventure"}
-                      </h3>
+                          <label className="mb-2 block text-sm font-semibold">
+                            Destination
+                          </label>
 
-                      <div className="mt-4 space-y-3 text-sm text-gray-500">
-                        <p className="flex items-center gap-2">
-                          <CalendarDays size={17} className="text-[#00515A]" />
-                          {trip.duration || "Duration not specified"}
-                        </p>
+                          <select
+                            value={editingTrip.destination}
+                            onChange={(event) =>
+                              setEditingTrip({
+                                ...editingTrip,
+                                destination: event.target.value,
+                              })
+                            }
+                            className="mb-4 w-full rounded-lg border border-[#DEE3E3] p-3 text-sm outline-none focus:border-[#00515A]"
+                          >
+                            <option value="Diani Beach">Diani Beach</option>
+                            <option value="Lamu Archipelago">
+                              Lamu Archipelago
+                            </option>
+                            <option value="Maasai Mara">Maasai Mara</option>
+                            <option value="Lake Naivasha">Lake Naivasha</option>
+                            <option value="Mount Kenya">Mount Kenya</option>
+                          </select>
 
-                        <p className="flex items-center gap-2">
-                          <MapPin size={17} className="text-[#00515A]" />
-                          {trip.destination || "Destination not specified"}
-                        </p>
+                          <label className="mb-2 block text-sm font-semibold">
+                            Duration
+                          </label>
 
-                        <p>Travel date: {formatDate(trip.travelDate)}</p>
+                          <select
+                            value={editingTrip.duration}
+                            onChange={(event) =>
+                              setEditingTrip({
+                                ...editingTrip,
+                                duration: event.target.value,
+                              })
+                            }
+                            className="mb-4 w-full rounded-lg border border-[#DEE3E3] p-3 text-sm outline-none focus:border-[#00515A]"
+                          >
+                            <option value="2 days">2 days</option>
+                            <option value="3 days">3 days</option>
+                            <option value="4 days">4 days</option>
+                            <option value="5 days">5 days</option>
+                            <option value="1 week">1 week</option>
+                          </select>
 
-                        <p>Created: {formatDate(trip.createdAt)}</p>
-                      </div>
+                          <label className="mb-2 block text-sm font-semibold">
+                            Travel date
+                          </label>
 
-                      <div className="mt-5 border-t border-[#EDF0ED] pt-4">
-                        <span className="inline-flex rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-700">
-                          {trip.status || "Draft"}
-                        </span>
-                      </div>
+                          <input
+                            type="date"
+                            value={editingTrip.travelDate}
+                            onChange={(event) =>
+                              setEditingTrip({
+                                ...editingTrip,
+                                travelDate: event.target.value,
+                              })
+                            }
+                            className="mb-5 w-full rounded-lg border border-[#DEE3E3] p-3 text-sm outline-none focus:border-[#00515A]"
+                            required
+                          />
+
+                          <div className="flex gap-3">
+                            <button
+                              type="submit"
+                              disabled={savingTrip}
+                              className="flex-1 rounded-lg bg-[#00515A] px-4 py-3 text-sm font-semibold text-white hover:bg-[#0F6B75] disabled:opacity-50"
+                            >
+                              {savingTrip ? "Saving..." : "Save Changes"}
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => setEditingTrip(null)}
+                              disabled={savingTrip}
+                              className="rounded-lg border border-[#DEE3E3] px-4 py-3 text-sm font-semibold hover:bg-gray-50"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        </form>
+                      ) : (
+                        <>
+                          <div className="mb-5 flex items-center justify-between">
+                            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#EFF5F5] text-[#00515A]">
+                              <Compass size={25} />
+                            </div>
+
+                            <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-700">
+                              {trip.status || "Draft"}
+                            </span>
+                          </div>
+
+                          <h3 className="font-serif text-xl font-bold">
+                            {trip.destination || "Kenya Adventure"}
+                          </h3>
+
+                          <div className="mt-4 space-y-3 text-sm text-gray-500">
+                            <p className="flex items-center gap-2">
+                              <CalendarDays
+                                size={17}
+                                className="text-[#00515A]"
+                              />
+                              {trip.duration || "Duration not specified"}
+                            </p>
+
+                            <p className="flex items-center gap-2">
+                              <MapPin size={17} className="text-[#00515A]" />
+                              {trip.destination || "Destination not specified"}
+                            </p>
+
+                            <p>Travel date: {formatDate(trip.travelDate)}</p>
+
+                            <p>Created: {formatDate(trip.createdAt)}</p>
+                          </div>
+
+                          <div className="mt-5 flex gap-3 border-t border-[#EDF0ED] pt-4">
+                            <button
+                              type="button"
+                              onClick={() => handleEditTrip(trip)}
+                              className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-[#EFF5F5] px-3 py-2 text-sm font-semibold text-[#00515A] transition hover:bg-[#DCECEC]"
+                            >
+                              <Pencil size={16} />
+                              Edit
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteTrip(trip.id)}
+                              disabled={deletingTripId === trip.id}
+                              className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-600 transition hover:bg-red-100 disabled:opacity-50"
+                            >
+                              <Trash2 size={16} />
+                              {deletingTripId === trip.id
+                                ? "Deleting..."
+                                : "Delete"}
+                            </button>
+                          </div>
+                        </>
+                      )}
                     </article>
                   ))}
                 </div>
