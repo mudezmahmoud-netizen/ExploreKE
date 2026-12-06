@@ -60,7 +60,8 @@ function AdminDashboard() {
   const [bookingsLoading, setBookingsLoading] = useState(true);
   const [bookingsError, setBookingsError] = useState("");
   const [processingBookingId, setProcessingBookingId] = useState(null);
-
+  const [bookingSearch, setBookingSearch] = useState("");
+  const [bookingStatusFilter, setBookingStatusFilter] = useState("all");
   // Customer states
   const [customers, setCustomers] = useState([]);
   const [customersLoading, setCustomersLoading] = useState(true);
@@ -639,6 +640,24 @@ function AdminDashboard() {
     ? bookings.filter((booking) => booking.customerUid === selectedCustomer.id)
     : [];
 
+  const filteredBookings = bookings.filter((booking) => {
+    const customer = customers.find((item) => item.id === booking.customerUid);
+
+    const searchText = bookingSearch.toLowerCase().trim();
+
+    const matchesSearch =
+      !searchText ||
+      booking.accommodationName?.toLowerCase().includes(searchText) ||
+      booking.location?.toLowerCase().includes(searchText) ||
+      customer?.fullName?.toLowerCase().includes(searchText) ||
+      customer?.email?.toLowerCase().includes(searchText);
+
+    const matchesStatus =
+      bookingStatusFilter === "all" || booking.status === bookingStatusFilter;
+
+    return matchesSearch && matchesStatus;
+  });
+
   return (
     <div className="min-h-screen bg-[#F5FAFA] p-4 sm:p-6">
       {/* Header */}
@@ -1198,6 +1217,31 @@ function AdminDashboard() {
           View and manage booking requests submitted by customers.
         </p>
 
+        <div className="mt-6 grid gap-4 sm:grid-cols-2">
+          <input
+            type="text"
+            value={bookingSearch}
+            onChange={(event) => setBookingSearch(event.target.value)}
+            placeholder="Search customer or accommodation..."
+            className="w-full rounded-lg border border-gray-300 px-4 py-3 outline-none focus:border-[#00515A]"
+          />
+
+          <select
+            value={bookingStatusFilter}
+            onChange={(event) => setBookingStatusFilter(event.target.value)}
+            className="w-full rounded-lg border border-gray-300 bg-white px-4 py-3 outline-none focus:border-[#00515A]"
+          >
+            <option value="all">All Statuses</option>
+            <option value="pending">Pending</option>
+            <option value="confirmed">Confirmed</option>
+            <option value="cancelled">Cancelled</option>
+          </select>
+        </div>
+
+        <p className="mt-3 text-sm text-gray-500">
+          Showing {filteredBookings.length} of {bookings.length} bookings
+        </p>
+
         {bookingsLoading && (
           <p className="mt-6 text-gray-500">Loading bookings...</p>
         )}
@@ -1209,7 +1253,7 @@ function AdminDashboard() {
         )}
 
         <div className="mt-6 space-y-5">
-          {bookings.map((booking) => (
+          {filteredBookings.map((booking) => (
             <div
               key={booking.id}
               className="rounded-xl border border-gray-200 p-5"
@@ -1293,6 +1337,13 @@ function AdminDashboard() {
               )}
             </div>
           ))}
+          {!bookingsLoading &&
+            !bookingsError &&
+            filteredBookings.length === 0 && (
+              <p className="py-6 text-center text-gray-500">
+                No bookings match your search or selected filter.
+              </p>
+            )}
         </div>
       </section>
 
