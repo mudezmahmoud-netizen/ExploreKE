@@ -178,6 +178,7 @@ function BookingForm({ stay, onClose }) {
           transaction.set(reservationRefs[index], {
             accommodationId,
             bookingId: bookingRef.id,
+            userId: user.uid,
             checkIn,
             checkOut,
             status: "pending",
