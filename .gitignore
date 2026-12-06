@@ -31,3 +31,8 @@ server/setAdmin.jsserver/serviceAccountKey.json.json
 server/serviceAccountKey.json
 .env
 .env.local
+# Firebase local files
+.firebase/
+
+# Private Firebase credentials
+server/serviceAccountKey*.json
