@@ -9,6 +9,8 @@ import {
   deleteDoc,
   runTransaction,
   serverTimestamp,
+  query,
+  orderBy,
 } from "firebase/firestore";
 import {
   Compass,
@@ -23,9 +25,9 @@ import {
   ArrowRight,
   Star,
   Trash2,
+  CalendarDays,
 } from "lucide-react";
 
-// Convert saved image paths into usable browser paths
 function getSavedImagePath(image) {
   if (!image) return "/images/Watamu%20Reef%20House.webp";
 
@@ -33,9 +35,7 @@ function getSavedImagePath(image) {
     return image;
   }
 
-  if (image.startsWith("/images/")) {
-    return image;
-  }
+  if (image.startsWith("/images/")) return image;
 
   const filename = image.replace(/^\.?\/?images\//, "");
 
@@ -43,6 +43,24 @@ function getSavedImagePath(image) {
     .split("/")
     .map((part) => encodeURIComponent(part))
     .join("/")}`;
+}
+
+function formatDate(date) {
+  if (!date) return "Not provided";
+
+  const value = date?.toDate
+    ? date.toDate()
+    : date instanceof Date
+      ? date
+      : new Date(date);
+
+  if (Number.isNaN(value.getTime())) return "Not provided";
+
+  return value.toLocaleDateString("en-KE", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
 }
 
 function UserDashboard() {
@@ -58,12 +76,18 @@ function UserDashboard() {
   const [savedLoading, setSavedLoading] = useState(true);
   const [savedError, setSavedError] = useState("");
   const [removingId, setRemovingId] = useState(null);
-  // Customer bookings
+
+  // Bookings
   const [bookings, setBookings] = useState([]);
   const [bookingsLoading, setBookingsLoading] = useState(true);
   const [bookingsError, setBookingsError] = useState("");
 
-  // Monitor authentication
+  // Planned trips
+  const [plannedTrips, setPlannedTrips] = useState([]);
+  const [tripsLoading, setTripsLoading] = useState(true);
+  const [tripsError, setTripsError] = useState("");
+
+  // Authentication
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser);
@@ -73,7 +97,56 @@ function UserDashboard() {
     return () => unsubscribe();
   }, []);
 
-  // Load saved accommodations from Firestore
+  // Load planned trips from Firebase
+  useEffect(() => {
+    let active = true;
+
+    const loadPlannedTrips = async () => {
+      if (!user) {
+        setPlannedTrips([]);
+        setTripsLoading(false);
+        return;
+      }
+
+      setTripsLoading(true);
+      setTripsError("");
+
+      try {
+        const tripsRef = collection(db, "users", user.uid, "plannedTrips");
+
+        const tripsQuery = query(tripsRef, orderBy("createdAt", "desc"));
+
+        const snapshot = await getDocs(tripsQuery);
+
+        if (active) {
+          const trips = snapshot.docs.map((item) => ({
+            id: item.id,
+            ...item.data(),
+          }));
+
+          setPlannedTrips(trips);
+        }
+      } catch (error) {
+        console.error("Error loading planned trips:", error);
+
+        if (active) {
+          setTripsError("Unable to load your planned trips. Please try again.");
+        }
+      } finally {
+        if (active) {
+          setTripsLoading(false);
+        }
+      }
+    };
+
+    loadPlannedTrips();
+
+    return () => {
+      active = false;
+    };
+  }, [user]);
+
+  // Load saved accommodations
   useEffect(() => {
     let active = true;
 
@@ -98,12 +171,12 @@ function UserDashboard() {
         const snapshot = await getDocs(savedRef);
 
         if (active) {
-          const destinations = snapshot.docs.map((item) => ({
-            id: item.id,
-            ...item.data(),
-          }));
-
-          setSavedDestinations(destinations);
+          setSavedDestinations(
+            snapshot.docs.map((item) => ({
+              id: item.id,
+              ...item.data(),
+            })),
+          );
         }
       } catch (error) {
         console.error("Error loading saved destinations:", error);
@@ -114,9 +187,7 @@ function UserDashboard() {
           );
         }
       } finally {
-        if (active) {
-          setSavedLoading(false);
-        }
+        if (active) setSavedLoading(false);
       }
     };
 
@@ -126,7 +197,8 @@ function UserDashboard() {
       active = false;
     };
   }, [user]);
-  // Load customer bookings from Firestore
+
+  // Load customer bookings
   useEffect(() => {
     let active = true;
 
@@ -142,7 +214,6 @@ function UserDashboard() {
 
       try {
         const bookingsRef = collection(db, "users", user.uid, "bookings");
-
         const snapshot = await getDocs(bookingsRef);
 
         if (active) {
@@ -203,7 +274,8 @@ function UserDashboard() {
       setRemovingId(null);
     }
   };
-  // Cancel a pending booking and release its reserved nights atomically.
+
+  // Cancel a pending booking and release its reserved nights
   const handleCancelBooking = async (bookingId) => {
     if (!user) return;
 
@@ -217,7 +289,6 @@ function UserDashboard() {
       const bookingRef = doc(db, "users", user.uid, "bookings", bookingId);
 
       await runTransaction(db, async (transaction) => {
-        // Read the booking first and confirm that it can still be cancelled.
         const bookingSnapshot = await transaction.get(bookingRef);
 
         if (!bookingSnapshot.exists()) {
@@ -236,7 +307,6 @@ function UserDashboard() {
           );
         }
 
-        // Reservations are stored for each night, excluding the checkout date.
         const startDate = new Date(`${booking.checkIn}T00:00:00.000Z`);
         const endDate = new Date(`${booking.checkOut}T00:00:00.000Z`);
 
@@ -245,7 +315,7 @@ function UserDashboard() {
           Number.isNaN(endDate.getTime()) ||
           endDate <= startDate
         ) {
-          throw new Error("This booking has invalid check-in or check-out dates.");
+          throw new Error("This booking has invalid dates.");
         }
 
         const reservationRefs = [];
@@ -253,6 +323,7 @@ function UserDashboard() {
 
         while (currentDate < endDate) {
           const dateKey = currentDate.toISOString().slice(0, 10);
+
           reservationRefs.push(
             doc(
               db,
@@ -262,12 +333,12 @@ function UserDashboard() {
               dateKey,
             ),
           );
+
           currentDate.setUTCDate(currentDate.getUTCDate() + 1);
         }
 
-        // Complete every read before performing any transaction writes.
         const reservationSnapshots = await Promise.all(
-          reservationRefs.map((reservationRef) => transaction.get(reservationRef)),
+          reservationRefs.map((ref) => transaction.get(ref)),
         );
 
         transaction.update(bookingRef, {
@@ -276,14 +347,11 @@ function UserDashboard() {
           updatedAt: serverTimestamp(),
         });
 
-        reservationSnapshots.forEach((reservationSnapshot) => {
-          if (!reservationSnapshot.exists()) return;
+        reservationSnapshots.forEach((snapshot) => {
+          if (!snapshot.exists()) return;
 
-          const reservation = reservationSnapshot.data();
-
-          // Never remove a date that has since been assigned to another booking.
-          if (reservation.bookingId === bookingId) {
-            transaction.delete(reservationSnapshot.ref);
+          if (snapshot.data().bookingId === bookingId) {
+            transaction.delete(snapshot.ref);
           }
         });
       });
@@ -299,9 +367,12 @@ function UserDashboard() {
       alert("Your booking has been cancelled and its reserved dates released.");
     } catch (error) {
       console.error("Booking cancellation error:", error);
-      alert(error.message || "Unable to cancel this booking. Please try again.");
+      alert(
+        error.message || "Unable to cancel this booking. Please try again.",
+      );
     }
   };
+
   // Logout
   const handleLogout = async () => {
     try {
@@ -316,6 +387,7 @@ function UserDashboard() {
     { name: "Overview", icon: LayoutDashboard },
     { name: "Saved Destinations", icon: Heart },
     { name: "My Bookings", icon: CalendarCheck },
+    { name: "My Planned Trips", icon: CalendarDays },
     { name: "My Profile", icon: UserCircle },
   ];
 
@@ -409,7 +481,6 @@ function UserDashboard() {
 
       {/* Main Content */}
       <main className="min-w-0 flex-1">
-        {/* Top Navigation */}
         <header className="flex h-20 items-center justify-between border-b border-[#DEE3E3] bg-white px-5 sm:px-8">
           <div className="flex items-center gap-3">
             <button
@@ -441,7 +512,6 @@ function UserDashboard() {
           </div>
         </header>
 
-        {/* Dashboard Sections */}
         <div className="p-5 sm:p-8">
           {/* OVERVIEW */}
           {activeSection === "Overview" && (
@@ -457,7 +527,8 @@ function UserDashboard() {
 
                 <p className="mt-3 max-w-xl text-sm leading-6 text-white/80">
                   Your next Kenyan adventure starts here. Explore destinations,
-                  save your favourites, and keep track of your bookings.
+                  save your favourites, plan trips, and keep track of your
+                  bookings.
                 </p>
 
                 <Link
@@ -470,7 +541,7 @@ function UserDashboard() {
               </div>
 
               {/* Statistics */}
-              <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+              <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
                 {[
                   {
                     title: "Saved Destinations",
@@ -481,6 +552,11 @@ function UserDashboard() {
                     title: "My Bookings",
                     value: bookingsLoading ? "..." : bookings.length,
                     icon: CalendarCheck,
+                  },
+                  {
+                    title: "Planned Trips",
+                    value: tripsLoading ? "..." : plannedTrips.length,
+                    icon: CalendarDays,
                   },
                   {
                     title: "Account Status",
@@ -499,7 +575,6 @@ function UserDashboard() {
                         <p className="text-sm text-gray-500">{stat.title}</p>
                         <Icon className="text-[#00515A]" size={23} />
                       </div>
-
                       <h3 className="mt-4 text-2xl font-bold">{stat.value}</h3>
                     </div>
                   );
@@ -512,7 +587,7 @@ function UserDashboard() {
                   Quick Actions
                 </h3>
 
-                <div className="grid gap-5 md:grid-cols-2">
+                <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
                   <button
                     onClick={() => setActiveSection("Saved Destinations")}
                     className="rounded-xl border border-[#DEE3E3] bg-white p-6 text-left transition hover:border-[#00515A]"
@@ -534,6 +609,17 @@ function UserDashboard() {
                       Keep track of your travel reservations.
                     </p>
                   </button>
+
+                  <button
+                    onClick={() => setActiveSection("My Planned Trips")}
+                    className="rounded-xl border border-[#DEE3E3] bg-white p-6 text-left transition hover:border-[#00515A]"
+                  >
+                    <CalendarDays className="mb-4 text-[#00515A]" size={28} />
+                    <h4 className="font-bold">View Planned Trips</h4>
+                    <p className="mt-2 text-sm text-gray-500">
+                      See the adventures you have planned.
+                    </p>
+                  </button>
                 </div>
               </div>
             </>
@@ -546,7 +632,6 @@ function UserDashboard() {
                 <h2 className="font-serif text-2xl font-bold">
                   Your saved destinations
                 </h2>
-
                 <p className="mt-2 text-sm text-gray-500">
                   Your favourite stays, all in one place.
                 </p>
@@ -561,7 +646,6 @@ function UserDashboard() {
               ) : savedError ? (
                 <div className="rounded-xl border border-red-200 bg-white p-8 text-center">
                   <p className="text-sm text-red-600">{savedError}</p>
-
                   <button
                     onClick={() => setUser({ ...user })}
                     className="mt-4 rounded-full bg-[#00515A] px-5 py-2 text-sm font-semibold text-white"
@@ -572,16 +656,13 @@ function UserDashboard() {
               ) : savedDestinations.length === 0 ? (
                 <div className="rounded-xl border border-[#DEE3E3] bg-white p-8 text-center">
                   <Heart size={40} className="mx-auto text-[#A23E18]" />
-
                   <h2 className="mt-4 font-serif text-2xl font-bold">
                     No saved destinations yet
                   </h2>
-
                   <p className="mx-auto mt-2 max-w-md text-sm text-gray-500">
                     You haven't saved any accommodation yet. Explore Kenya and
                     start creating your travel wishlist.
                   </p>
-
                   <Link
                     to="/"
                     className="mt-6 inline-flex items-center gap-2 rounded-full bg-[#00515A] px-6 py-3 text-sm font-semibold text-white hover:bg-[#0F6B75]"
@@ -624,7 +705,6 @@ function UserDashboard() {
                           <h3 className="font-serif text-lg font-bold">
                             {destination.name}
                           </h3>
-
                           <span className="flex shrink-0 items-center gap-1 text-sm font-semibold text-[#AD8146]">
                             <Star size={14} fill="currentColor" />
                             {destination.rating || "N/A"}
@@ -672,7 +752,6 @@ function UserDashboard() {
             <div>
               <div className="mb-6">
                 <h2 className="font-serif text-2xl font-bold">Your bookings</h2>
-
                 <p className="mt-2 text-sm text-gray-500">
                   Manage and track your accommodation reservations.
                 </p>
@@ -691,16 +770,13 @@ function UserDashboard() {
               ) : bookings.length === 0 ? (
                 <div className="rounded-xl border border-[#DEE3E3] bg-white p-8 text-center">
                   <CalendarCheck size={40} className="mx-auto text-[#00515A]" />
-
                   <h2 className="mt-4 font-serif text-2xl font-bold">
                     No bookings yet
                   </h2>
-
                   <p className="mx-auto mt-2 max-w-md text-sm text-gray-500">
                     Your accommodation reservations will appear here once you
                     make a booking.
                   </p>
-
                   <Link
                     to="/"
                     className="mt-6 inline-flex items-center gap-2 rounded-full bg-[#00515A] px-6 py-3 text-sm font-semibold text-white hover:bg-[#0F6B75]"
@@ -718,19 +794,6 @@ function UserDashboard() {
                       pending: "bg-amber-100 text-amber-700",
                       confirmed: "bg-green-100 text-green-700",
                       cancelled: "bg-red-100 text-red-700",
-                    };
-
-                    const formatDate = (date) => {
-                      if (!date) return "Not provided";
-
-                      return new Date(`${date}T00:00:00`).toLocaleDateString(
-                        "en-KE",
-                        {
-                          day: "numeric",
-                          month: "short",
-                          year: "numeric",
-                        },
-                      );
                     };
 
                     return (
@@ -756,7 +819,6 @@ function UserDashboard() {
                                 <h3 className="font-serif text-xl font-bold">
                                   {booking.accommodationName}
                                 </h3>
-
                                 <p className="mt-2 flex items-center gap-2 text-sm text-gray-500">
                                   <MapPin size={15} />
                                   {booking.location}
@@ -782,7 +844,6 @@ function UserDashboard() {
                                   {formatDate(booking.checkIn)}
                                 </p>
                               </div>
-
                               <div>
                                 <p className="text-xs text-gray-400">
                                   Check-out
@@ -791,14 +852,12 @@ function UserDashboard() {
                                   {formatDate(booking.checkOut)}
                                 </p>
                               </div>
-
                               <div>
                                 <p className="text-xs text-gray-400">Guests</p>
                                 <p className="mt-1 text-sm font-semibold">
                                   {booking.guests}
                                 </p>
                               </div>
-
                               <div>
                                 <p className="text-xs text-gray-400">
                                   Duration
@@ -808,7 +867,6 @@ function UserDashboard() {
                                   {booking.nights === 1 ? "night" : "nights"}
                                 </p>
                               </div>
-
                               <div>
                                 <p className="text-xs text-gray-400">
                                   Price per night
@@ -820,7 +878,6 @@ function UserDashboard() {
                                   )}
                                 </p>
                               </div>
-
                               <div>
                                 <p className="text-xs text-gray-400">
                                   Total price
@@ -832,6 +889,7 @@ function UserDashboard() {
                                   )}
                                 </p>
                               </div>
+
                               {status === "pending" && (
                                 <div className="col-span-2 sm:col-span-3">
                                   <button
@@ -851,6 +909,95 @@ function UserDashboard() {
                       </article>
                     );
                   })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* MY PLANNED TRIPS */}
+          {activeSection === "My Planned Trips" && (
+            <div>
+              <div className="mb-6">
+                <h2 className="font-serif text-2xl font-bold">
+                  Your planned trips
+                </h2>
+                <p className="mt-2 text-sm text-gray-500">
+                  Keep track of the Kenyan adventures you have planned.
+                </p>
+              </div>
+
+              {tripsLoading ? (
+                <div className="rounded-xl border border-[#DEE3E3] bg-white p-10 text-center">
+                  <p className="text-sm text-[#00515A]">
+                    Loading your planned trips...
+                  </p>
+                </div>
+              ) : tripsError ? (
+                <div className="rounded-xl border border-red-200 bg-white p-8 text-center">
+                  <p className="text-sm text-red-600">{tripsError}</p>
+                  <button
+                    onClick={() => setUser({ ...user })}
+                    className="mt-4 rounded-full bg-[#00515A] px-5 py-2 text-sm font-semibold text-white"
+                  >
+                    Try again
+                  </button>
+                </div>
+              ) : plannedTrips.length === 0 ? (
+                <div className="rounded-xl border border-[#DEE3E3] bg-white p-8 text-center">
+                  <CalendarDays size={42} className="mx-auto text-[#00515A]" />
+                  <h2 className="mt-4 font-serif text-2xl font-bold">
+                    No planned trips yet
+                  </h2>
+                  <p className="mx-auto mt-2 max-w-md text-sm text-gray-500">
+                    You haven't created a trip yet. Visit the homepage trip
+                    planner to start planning your next adventure.
+                  </p>
+                  <Link
+                    to="/#planner"
+                    className="mt-6 inline-flex items-center gap-2 rounded-full bg-[#00515A] px-6 py-3 text-sm font-semibold text-white hover:bg-[#0F6B75]"
+                  >
+                    Plan a trip
+                    <ArrowRight size={17} />
+                  </Link>
+                </div>
+              ) : (
+                <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+                  {plannedTrips.map((trip) => (
+                    <article
+                      key={trip.id}
+                      className="rounded-xl border border-[#DEE3E3] bg-white p-6 shadow-sm transition hover:-translate-y-1 hover:shadow-lg"
+                    >
+                      <div className="mb-5 flex h-12 w-12 items-center justify-center rounded-full bg-[#EFF5F5] text-[#00515A]">
+                        <Compass size={25} />
+                      </div>
+
+                      <h3 className="font-serif text-xl font-bold">
+                        {trip.destination || "Kenya Adventure"}
+                      </h3>
+
+                      <div className="mt-4 space-y-3 text-sm text-gray-500">
+                        <p className="flex items-center gap-2">
+                          <CalendarDays size={17} className="text-[#00515A]" />
+                          {trip.duration || "Duration not specified"}
+                        </p>
+
+                        <p className="flex items-center gap-2">
+                          <MapPin size={17} className="text-[#00515A]" />
+                          {trip.destination || "Destination not specified"}
+                        </p>
+
+                        <p>Travel date: {formatDate(trip.travelDate)}</p>
+
+                        <p>Created: {formatDate(trip.createdAt)}</p>
+                      </div>
+
+                      <div className="mt-5 border-t border-[#EDF0ED] pt-4">
+                        <span className="inline-flex rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-700">
+                          {trip.status || "Draft"}
+                        </span>
+                      </div>
+                    </article>
+                  ))}
                 </div>
               )}
             </div>
