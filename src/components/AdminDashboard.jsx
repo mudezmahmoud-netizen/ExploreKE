@@ -555,7 +555,28 @@ function AdminDashboard() {
   };
 
   // Delete an accommodation
+
   const handleDeleteAccommodation = async (stay) => {
+    // Make sure bookings have loaded before checking.
+    if (bookingsLoading || bookingsError) {
+      alert("Please wait until bookings have loaded before deleting.");
+      return;
+    }
+
+    // Check whether this accommodation has active bookings.
+    const hasActiveBookings = bookings.some(
+      (booking) =>
+        String(booking.accommodationId) === String(stay.id) &&
+        ["pending", "confirmed"].includes(booking.status),
+    );
+
+    if (hasActiveBookings) {
+      alert(
+        "This accommodation cannot be deleted because it has pending or confirmed bookings. You can mark it as unavailable instead.",
+      );
+      return;
+    }
+
     const confirmed = window.confirm(
       `Are you sure you want to delete "${stay.name}"? This action cannot be undone.`,
     );
