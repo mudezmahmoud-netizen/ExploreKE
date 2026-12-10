@@ -1,7 +1,8 @@
 import { auth } from "../firebase";
 
+// Live ExploreKE AI backend on Render
 const AI_API_URL = (
-  import.meta.env.VITE_AI_API_URL || "http://localhost:5000"
+  import.meta.env.VITE_AI_API_URL || "https://exploreke-ai-backend.onrender.com"
 ).replace(/\/$/, "");
 
 /**
