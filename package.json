@@ -31,5 +31,18 @@
     "eslint-plugin-react-refresh": "^0.5.8",
     "globals": "^17.14.0",
     "vite": "^8.4.0"
-  }
+  },
+  "description": "ExploreKE is a travel discovery and trip-planning platform designed to help users discover beautiful destinations across Kenya, explore local activities, find accommodation, and plan memorable trips.",
+  "main": "eslint.config.js",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mudezmahmoud-netizen/ExploreKE.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/mudezmahmoud-netizen/ExploreKE/issues"
+  },
+  "homepage": "https://github.com/mudezmahmoud-netizen/ExploreKE#readme"
 }

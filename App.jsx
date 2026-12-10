@@ -1,4 +1,5 @@
-import { Routes, Route } from "react-router-dom";
+import { Routes, Route, useLocation } from "react-router-dom";
+
 import Contact from "./components/Contact";
 import Login from "./components/Login";
 import About from "./components/About";
@@ -12,6 +13,7 @@ import Register from "./components/Register";
 import ForgotPassword from "./components/ForgotPassword";
 import UserDashboard from "./components/UserDashboard";
 import AdminDashboard from "./components/AdminDashboard";
+
 function Home() {
   return (
     <>
@@ -24,9 +26,20 @@ function Home() {
 }
 
 function App() {
+  const location = useLocation();
+
+  // Routes with their own navigation or dashboard layout
+  const hideNavbar = [
+    "/login",
+    "/register",
+    "/forgot-password",
+    "/dashboard",
+    "/admin-dashboard",
+  ].includes(location.pathname);
+
   return (
     <div className="min-h-screen bg-[#f7f9f6] text-[#173e34]">
-      <Navbar />
+      {!hideNavbar && <Navbar />}
 
       <main>
         <Routes>
@@ -47,10 +60,9 @@ function App() {
         </Routes>
       </main>
 
-      <Footer />
+      {!hideNavbar && <Footer />}
     </div>
   );
 }
 
 export default App;
-

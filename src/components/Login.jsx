@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Compass, ArrowLeft, Eye, EyeOff, UserCircle } from "lucide-react";
+import { Eye, EyeOff, UserCircle } from "lucide-react";
 
 import {
   signInWithEmailAndPassword,
@@ -123,28 +123,8 @@ function Login() {
 
   return (
     <div className="min-h-screen bg-[#F5FAFA] text-[#171D1D]">
-      {/* Minimal Header */}
-      <header className="border-b border-[#BEC8CA] bg-white">
-        <div className="mx-auto flex h-16 max-w-[1280px] items-center justify-between px-6">
-          <Link to="/" className="flex items-center gap-2">
-            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#00515A] text-white">
-              <Compass size={20} />
-            </span>
-            <span className="font-serif text-xl font-bold">ExploreKE</span>
-          </Link>
-
-          <Link
-            to="/"
-            className="flex items-center gap-2 text-sm font-semibold text-[#00515A] hover:underline"
-          >
-            <ArrowLeft size={18} />
-            Back to ExploreKE
-          </Link>
-        </div>
-      </header>
-
       {/* Login Section */}
-      <main className="flex min-h-[calc(100vh-64px)] items-center justify-center px-4 py-10">
+      <main className="flex min-h-screen items-center justify-center px-4 py-10">
         <div className="w-full max-w-[440px] rounded-xl border border-[#BEC8CA] bg-white p-6 shadow-sm sm:p-8">
           {/* Heading */}
           <div className="mb-7">

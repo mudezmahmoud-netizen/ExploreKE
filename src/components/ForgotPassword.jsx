@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { sendPasswordResetEmail } from "firebase/auth";
 import { auth } from "../firebase";
-import { Compass, ArrowLeft, Mail, CheckCircle } from "lucide-react";
+import { Mail, CheckCircle } from "lucide-react";
 
 function ForgotPassword() {
   const [email, setEmail] = useState("");
@@ -38,29 +38,10 @@ function ForgotPassword() {
 
   return (
     <div className="min-h-screen bg-[#F5FAFA] text-[#171D1D]">
-      {/* Header */}
-      <header className="border-b border-[#BEC8CA] bg-white">
-        <div className="mx-auto flex h-16 max-w-[1280px] items-center justify-between px-6">
-          <Link to="/" className="flex items-center gap-2">
-            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#00515A] text-white">
-              <Compass size={20} />
-            </span>
-            <span className="font-serif text-xl font-bold">ExploreKE</span>
-          </Link>
-
-          <Link
-            to="/login"
-            className="flex items-center gap-2 text-sm font-semibold text-[#00515A] hover:underline"
-          >
-            <ArrowLeft size={18} />
-            Back to Sign In
-          </Link>
-        </div>
-      </header>
-
       {/* Main Section */}
-      <main className="flex min-h-[calc(100vh-64px)] items-center justify-center px-4 py-10">
+      <main className="flex min-h-screen items-center justify-center px-4 py-10">
         <div className="w-full max-w-[440px] rounded-xl border border-[#BEC8CA] bg-white p-6 shadow-sm sm:p-8">
+          {/* Heading */}
           <div className="mb-7">
             <div className="mb-5 flex h-12 w-12 items-center justify-center rounded-full bg-[#EFF5F5] text-[#00515A]">
               <Mail size={24} />
@@ -101,6 +82,7 @@ function ForgotPassword() {
               />
             </div>
 
+            {/* Success Message */}
             {message && (
               <div className="flex gap-2 rounded-lg bg-[#EFF5F5] p-3 text-sm text-[#00515A]">
                 <CheckCircle size={18} className="shrink-0" />
@@ -108,6 +90,7 @@ function ForgotPassword() {
               </div>
             )}
 
+            {/* Error Message */}
             {error && (
               <p
                 role="alert"
@@ -117,6 +100,7 @@ function ForgotPassword() {
               </p>
             )}
 
+            {/* Submit */}
             <button
               type="submit"
               disabled={loading}
@@ -126,6 +110,7 @@ function ForgotPassword() {
             </button>
           </form>
 
+          {/* Login Link */}
           <div className="mt-7 border-t border-[#DEE3E3] pt-5 text-center">
             <p className="text-xs text-[#3F484A]">
               Remember your password?

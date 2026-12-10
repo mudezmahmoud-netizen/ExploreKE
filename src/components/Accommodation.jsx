@@ -1,6 +1,6 @@
-import BookingForm from "./BookingForm";
 import { useEffect, useState } from "react";
 import { auth, db } from "../firebase";
+import { useBooking } from "../context/BookingContext";
 import {
   collection,
   doc,
@@ -42,8 +42,10 @@ function Accommodation() {
   const [loading, setLoading] = useState(true);
   const [staysLoading, setStaysLoading] = useState(true);
   const [savingId, setSavingId] = useState(null);
-  const [selectedStay, setSelectedStay] = useState(null);
   const [loadError, setLoadError] = useState("");
+
+  // Shared booking context
+  const { selectedStay, openBooking, closeBooking } = useBooking();
 
   // Load accommodations from Firestore in real time
   useEffect(() => {
@@ -71,7 +73,7 @@ function Accommodation() {
     return () => unsubscribe();
   }, []);
 
-  // Keep the booking modal synchronized with Firestore changes
+  // Keep the selected accommodation synchronized with Firestore
   useEffect(() => {
     if (!selectedStay) return;
 
@@ -80,11 +82,13 @@ function Accommodation() {
     );
 
     if (!updatedStay || updatedStay.isAvailable === false) {
-      setSelectedStay(null);
+      closeBooking();
       return;
     }
 
-    setSelectedStay(updatedStay);
+    if (updatedStay !== selectedStay) {
+      openBooking(updatedStay);
+    }
   }, [accommodations]);
 
   // Load saved accommodations for the logged-in user
@@ -180,7 +184,6 @@ function Accommodation() {
     >
       <div className="mx-auto max-w-[1440px]">
         {/* SECTION HEADING */}
-
         <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
           <div>
             <span className="text-[10px] font-bold uppercase tracking-[2px] text-[#a36d45]">
@@ -198,7 +201,6 @@ function Accommodation() {
         </div>
 
         {/* LOADING */}
-
         {staysLoading && (
           <div className="py-12 text-center text-sm text-[#87938b]">
             Loading accommodations...
@@ -206,7 +208,6 @@ function Accommodation() {
         )}
 
         {/* ERROR */}
-
         {!staysLoading && loadError && (
           <div className="rounded-xl border border-red-200 bg-red-50 p-5 text-center text-sm text-red-700">
             {loadError}
@@ -214,7 +215,6 @@ function Accommodation() {
         )}
 
         {/* EMPTY STATE */}
-
         {!staysLoading && !loadError && accommodations.length === 0 && (
           <div className="rounded-xl border border-[#e4eae5] bg-white px-5 py-12 text-center">
             <h3 className="font-serif text-xl font-semibold text-[#263c31]">
@@ -228,7 +228,6 @@ function Accommodation() {
         )}
 
         {/* ACCOMMODATION CARDS */}
-
         {!staysLoading && !loadError && accommodations.length > 0 && (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {accommodations.map((stay) => {
@@ -242,7 +241,6 @@ function Accommodation() {
                   className="group overflow-hidden rounded-xl border border-[#e4eae5] bg-white transition duration-300 hover:-translate-y-1 hover:shadow-lg"
                 >
                   {/* IMAGE */}
-
                   <div className="relative h-[190px] overflow-hidden">
                     <img
                       src={getImagePath(stay.image)}
@@ -289,7 +287,6 @@ function Accommodation() {
                   </div>
 
                   {/* DETAILS */}
-
                   <div className="p-4">
                     <div className="flex items-start justify-between gap-2">
                       <h3 className="font-serif text-lg font-semibold text-[#263c31]">
@@ -322,12 +319,11 @@ function Accommodation() {
 
                       <button
                         type="button"
-                        onClick={() => setSelectedStay(stay)}
+                        onClick={() => openBooking(stay)}
                         disabled={!isAvailable}
                         className="flex items-center gap-1 text-xs font-semibold text-[#075f54] hover:text-[#b85c38] disabled:cursor-not-allowed disabled:text-gray-400 disabled:hover:text-gray-400"
                       >
                         {isAvailable ? "Book Now" : "Unavailable"}
-
                         <ArrowUpRight size={14} />
                       </button>
                     </div>
@@ -339,14 +335,6 @@ function Accommodation() {
         )}
       </div>
 
-      {/* BOOKING FORM */}
-
-      {selectedStay && (
-        <BookingForm
-          stay={selectedStay}
-          onClose={() => setSelectedStay(null)}
-        />
-      )}
     </section>
   );
 }

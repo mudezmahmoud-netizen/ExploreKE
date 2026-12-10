@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { createUserWithEmailAndPassword, updateProfile } from "firebase/auth";
 import { doc, setDoc, serverTimestamp } from "firebase/firestore";
 import { auth, db } from "../firebase";
-import { Compass, ArrowLeft, Eye, EyeOff, UserPlus } from "lucide-react";
+import { Eye, EyeOff, UserPlus } from "lucide-react";
 
 function Register() {
   const navigate = useNavigate();
@@ -34,7 +34,6 @@ function Register() {
     setLoading(true);
 
     try {
-      // Create Firebase Authentication account
       const userCredential = await createUserWithEmailAndPassword(
         auth,
         email,
@@ -43,12 +42,10 @@ function Register() {
 
       const user = userCredential.user;
 
-      // Update customer display name
       await updateProfile(user, {
         displayName: fullName,
       });
 
-      // Save customer profile in Firestore
       await setDoc(doc(db, "users", user.uid), {
         uid: user.uid,
         fullName: fullName,
@@ -57,7 +54,6 @@ function Register() {
         createdAt: serverTimestamp(),
       });
 
-      // Redirect to customer dashboard
       navigate("/dashboard");
     } catch (error) {
       console.error("Registration error:", error);
@@ -92,30 +88,10 @@ function Register() {
 
   return (
     <div className="min-h-screen bg-[#F5FAFA] text-[#171D1D]">
-      {/* Header */}
-      <header className="border-b border-[#BEC8CA] bg-white">
-        <div className="mx-auto flex h-16 max-w-[1280px] items-center justify-between px-6">
-          <Link to="/" className="flex items-center gap-2">
-            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#00515A] text-white">
-              <Compass size={20} />
-            </span>
-
-            <span className="font-serif text-xl font-bold">ExploreKE</span>
-          </Link>
-
-          <Link
-            to="/"
-            className="flex items-center gap-2 text-sm font-semibold text-[#00515A] hover:underline"
-          >
-            <ArrowLeft size={18} />
-            Back to ExploreKE
-          </Link>
-        </div>
-      </header>
-
       {/* Registration Section */}
-      <main className="flex min-h-[calc(100vh-64px)] items-center justify-center px-4 py-10">
+      <main className="flex min-h-screen items-center justify-center px-4 py-10">
         <div className="w-full max-w-[460px] rounded-xl border border-[#BEC8CA] bg-white p-6 shadow-sm sm:p-8">
+          {/* Heading */}
           <div className="mb-7">
             <span className="font-mono text-xs font-semibold uppercase tracking-wider text-[#A23E18]">
               Join ExploreKE
