@@ -11,21 +11,34 @@ const app = express();
 const PORT = process.env.PORT || 5000;
 
 // ----------------------------------
-// Middleware
+// CORS CONFIGURATION
 // ----------------------------------
 
-app.use(
-  cors({
-    origin: process.env.FRONTEND_URL || "http://localhost:5173",
-    methods: ["GET", "POST"],
-    allowedHeaders: ["Content-Type", "Authorization"],
-  }),
-);
+const allowedOrigins = [
+  "https://exploreke-a50d4.web.app",
+  "https://exploreke-a50d4.firebaseapp.com",
+  "http://localhost:5173",
+];
+
+const corsOptions = {
+  origin: (origin, callback) => {
+    if (!origin || allowedOrigins.includes(origin)) {
+      callback(null, true);
+    } else {
+      console.error("Blocked CORS origin:", origin);
+      callback(new Error("Origin not allowed by CORS"));
+    }
+  },
+  methods: ["GET", "POST", "OPTIONS"],
+  allowedHeaders: ["Content-Type", "Authorization"],
+};
+
+app.use(cors(corsOptions));
 
 app.use(express.json({ limit: "1mb" }));
 
 // ----------------------------------
-// Gemini configuration
+// GEMINI CONFIGURATION
 // ----------------------------------
 
 if (!process.env.GEMINI_API_KEY) {
@@ -40,7 +53,7 @@ const ai = new GoogleGenAI({
 const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 
 // ----------------------------------
-// Firebase Admin initialization
+// FIREBASE ADMIN INITIALIZATION
 // ----------------------------------
 
 let firebaseAdminReady = false;
@@ -49,6 +62,7 @@ let db = null;
 
 try {
   const { initializeApp, cert, getApps } = require("firebase-admin/app");
+
   const { getAuth } = require("firebase-admin/auth");
   const { getFirestore } = require("firebase-admin/firestore");
 
@@ -85,7 +99,7 @@ try {
 }
 
 // ----------------------------------
-// Authentication middleware
+// AUTHENTICATION MIDDLEWARE
 // ----------------------------------
 
 const verifyFirebaseToken = async (req, res, next) => {
@@ -105,9 +119,11 @@ const verifyFirebaseToken = async (req, res, next) => {
     }
 
     const token = authHeader.split(" ")[1];
+
     const decodedToken = await firebaseAuth.verifyIdToken(token);
 
     req.user = decodedToken;
+
     next();
   } catch (error) {
     console.error("Authentication error:", error.message);
@@ -119,7 +135,7 @@ const verifyFirebaseToken = async (req, res, next) => {
 };
 
 // ----------------------------------
-// Rate limiting
+// RATE LIMITING
 // ----------------------------------
 
 const aiLimiter = rateLimit({
@@ -133,7 +149,7 @@ const aiLimiter = rateLimit({
 });
 
 // ----------------------------------
-// Firestore accommodation retrieval
+// FIRESTORE ACCOMMODATION RETRIEVAL
 // ----------------------------------
 
 const getAvailableAccommodations = async () => {
@@ -166,7 +182,7 @@ const getAvailableAccommodations = async () => {
 };
 
 // ----------------------------------
-// Budget and trip helper functions
+// BUDGET AND TRIP HELPER FUNCTIONS
 // ----------------------------------
 
 const extractBudget = (message) => {
@@ -235,7 +251,7 @@ const formatKES = (amount) =>
   `KES ${Math.round(amount).toLocaleString("en-KE")}`;
 
 // ----------------------------------
-// Destination matching
+// DESTINATION MATCHING
 // ----------------------------------
 
 const normalizePlace = (value) =>
@@ -292,7 +308,7 @@ const findBudgetAccommodation = (accommodations, destination) => {
 };
 
 // ----------------------------------
-// Server-side Travel Budget calculator
+// SERVER-SIDE TRAVEL BUDGET CALCULATOR
 // ----------------------------------
 
 const calculateTravelBudget = ({ plan, accommodations, originalMessage }) => {
@@ -323,6 +339,7 @@ const calculateTravelBudget = ({ plan, accommodations, originalMessage }) => {
   }
 
   const departureCity = extractDepartureCity(originalMessage);
+
   const nights = Math.max(durationDays - 1, 0);
 
   const userBudget =
@@ -441,7 +458,7 @@ const calculateTravelBudget = ({ plan, accommodations, originalMessage }) => {
 };
 
 // ----------------------------------
-// Format Travel Budget response
+// FORMAT TRAVEL BUDGET RESPONSE
 // ----------------------------------
 
 const formatTravelBudget = (budget) => {
@@ -533,7 +550,7 @@ Your stated budget is not enough for these estimated expenses. Consider a shorte
 };
 
 // ----------------------------------
-// Gemini JSON response parser
+// GEMINI JSON RESPONSE PARSER
 // ----------------------------------
 
 const parseGeminiJSON = (text) => {
@@ -557,7 +574,7 @@ const parseGeminiJSON = (text) => {
 };
 
 // ----------------------------------
-// Server-side Trip Planner calculator
+// SERVER-SIDE TRIP PLANNER CALCULATOR
 // ----------------------------------
 
 const calculateTripPlan = ({ plan, accommodations, originalMessage }) => {
@@ -591,7 +608,7 @@ const calculateTripPlan = ({ plan, accommodations, originalMessage }) => {
     );
   }
 
-  // Validate selected accommodation
+  // Validate selected accommodation.
 
   let selectedAccommodation = null;
   let nightlyPrice = 0;
@@ -622,7 +639,7 @@ const calculateTripPlan = ({ plan, accommodations, originalMessage }) => {
     accommodationTotal = nightlyPrice * nights;
   }
 
-  // Validate transport
+  // Validate transport.
 
   const transport = plan.intercityTransport;
 
@@ -633,6 +650,7 @@ const calculateTripPlan = ({ plan, accommodations, originalMessage }) => {
   }
 
   const outboundKES = Number(transport.outboundKES);
+
   const returnKES = Number(transport.returnKES);
 
   if (
@@ -658,7 +676,7 @@ const calculateTripPlan = ({ plan, accommodations, originalMessage }) => {
     );
   }
 
-  // Calculate daily expenses
+  // Calculate daily expenses.
 
   const calculatedDays = [];
 
@@ -797,7 +815,7 @@ const calculateTripPlan = ({ plan, accommodations, originalMessage }) => {
 };
 
 // ----------------------------------
-// Format calculated Trip Planner result
+// FORMAT CALCULATED TRIP PLANNER RESULT
 // ----------------------------------
 
 const formatTripPlan = (trip) => {
@@ -922,15 +940,13 @@ Transportation includes estimated outbound and return intercity journeys, as wel
 Accommodation totals are calculated using the nightly price recorded in ExploreKE and the number of overnight stays.
 
 Accommodation availability has not been verified for your specific travel dates. Nothing has been booked.
-
-Daily totals and the grand total have been calculated by the ExploreKE backend.
 `;
 
   return output;
 };
 
 // ----------------------------------
-// Assistant instructions
+// ASSISTANT INSTRUCTIONS
 // ----------------------------------
 
 const assistantInstructions = {
@@ -1143,7 +1159,7 @@ RULES:
 };
 
 // ----------------------------------
-// Health check
+// HEALTH CHECK
 // ----------------------------------
 
 app.get("/", (req, res) => {
@@ -1157,7 +1173,7 @@ app.get("/", (req, res) => {
 });
 
 // ----------------------------------
-// AI Assistant endpoint
+// AI ASSISTANT ENDPOINT
 // ----------------------------------
 
 app.post("/api/assistant", aiLimiter, verifyFirebaseToken, async (req, res) => {
@@ -1187,7 +1203,7 @@ app.post("/api/assistant", aiLimiter, verifyFirebaseToken, async (req, res) => {
     let accommodations = [];
 
     // ----------------------------------
-    // Load accommodation records
+    // LOAD ACCOMMODATION RECORDS
     // ----------------------------------
 
     if (["recommendations", "trip_plan", "budget"].includes(assistantType)) {
@@ -1227,7 +1243,7 @@ Never invent accommodation listings or property details.
     }
 
     // ----------------------------------
-    // Trip Planner
+    // TRIP PLANNER
     // ----------------------------------
 
     if (assistantType === "trip_plan") {
@@ -1281,7 +1297,7 @@ Never invent accommodation listings or property details.
     }
 
     // ----------------------------------
-    // Travel Budget Assistant
+    // TRAVEL BUDGET ASSISTANT
     // ----------------------------------
 
     if (assistantType === "budget") {
@@ -1329,6 +1345,7 @@ Never invent accommodation listings or property details.
             : null,
 
           accommodationNightlyKES: budget.nightlyPrice,
+
           accommodationTotalKES: budget.accommodationTotal,
 
           groupTotalKES: budget.grandTotal,
@@ -1343,7 +1360,7 @@ Never invent accommodation listings or property details.
     }
 
     // ----------------------------------
-    // Structured Accommodation Recommendations
+    // STRUCTURED ACCOMMODATION RECOMMENDATIONS
     // ----------------------------------
 
     if (assistantType === "recommendations") {
@@ -1411,7 +1428,7 @@ Never invent accommodation listings or property details.
     }
 
     // ----------------------------------
-    // Normal Chat Assistant
+    // NORMAL CHAT ASSISTANT
     // ----------------------------------
 
     const response = await ai.models.generateContent({
@@ -1445,11 +1462,13 @@ Never invent accommodation listings or property details.
 });
 
 // ----------------------------------
-// Start server
+// START SERVER
 // ----------------------------------
 
 app.listen(PORT, () => {
   console.log(`ExploreKE AI Backend running on port ${PORT}`);
+
   console.log(`AI Provider: Google Gemini (${GEMINI_MODEL})`);
+
   console.log(`Accommodation database: ${db ? "Connected" : "Unavailable"}`);
 });
