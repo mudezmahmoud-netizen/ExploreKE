@@ -1,13 +1,7 @@
 import { auth } from "../firebase";
 
-// Live ExploreKE AI backend on Render
-const AI_API_URL = (
-  import.meta.env.VITE_AI_API_URL || "https://exploreke-ai-backend.onrender.com"
-).replace(/\/$/, "");
+const AI_API_URL = "https://exploreke-ai-backend.onrender.com";
 
-/**
- * Send an authenticated request to the ExploreKE AI backend.
- */
 export const sendAIMessage = async (message, assistantType = "chat") => {
   const user = auth.currentUser;
 
@@ -59,7 +53,6 @@ export const sendAIMessage = async (message, assistantType = "chat") => {
     return data;
   } catch (error) {
     console.error("ExploreKE AI Service Error:", error);
-
     throw new Error(
       error.message || "Unable to connect to the ExploreKE AI server.",
     );
