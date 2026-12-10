@@ -53,6 +53,7 @@ The project is organized into reusable components, pages, and supporting files.
 
 ```text
 ExploreKE/
+├──functions
 ├── public/
 │   └── images/
 ├── src/
@@ -63,6 +64,8 @@ ExploreKE/
 │   ├── App.jsx
 │   ├── main.jsx
 │   └── index.css
+├── server
+├── License
 ├── firebase/
 ├── screenshots/
 ├── .gitignore
@@ -120,6 +123,8 @@ npm run dev
 ```text
 http://localhost:5173
 ```
+## Integrated AI backend
+ExploreKE uses Google gemini authentication .
 
 ## Firebase Configuration
 
