@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from "react";
 import { Navigate, Link } from "react-router-dom";
 import { onAuthStateChanged, signOut } from "firebase/auth";
@@ -12,12 +11,7 @@ import {
   serverTimestamp,
 } from "firebase/firestore";
 
-import {
-  LayoutDashboard,
-  CalendarCheck,
-  Users,
-  LogOut,
-} from "lucide-react";
+import { LayoutDashboard, CalendarCheck, Users, LogOut } from "lucide-react";
 
 function AdminDashboard() {
   const [user, setUser] = useState(null);
@@ -111,7 +105,7 @@ function AdminDashboard() {
         "users",
         booking.customerUid,
         "bookings",
-        booking.id
+        booking.id,
       );
 
       await updateDoc(bookingRef, {
@@ -121,16 +115,14 @@ function AdminDashboard() {
 
       setBookings((previousBookings) =>
         previousBookings.map((item) =>
-          item.id === booking.id
-            ? { ...item, status: newStatus }
-            : item
-        )
+          item.id === booking.id ? { ...item, status: newStatus } : item,
+        ),
       );
 
       alert(
         newStatus === "confirmed"
           ? "Booking confirmed successfully!"
-          : "Booking rejected successfully!"
+          : "Booking rejected successfully!",
       );
     } catch (error) {
       console.error("Booking update error:", error);
@@ -142,9 +134,7 @@ function AdminDashboard() {
 
   if (checking) {
     return (
-      <div className="p-10 text-center">
-        Checking administrator access...
-      </div>
+      <div className="p-10 text-center">Checking administrator access...</div>
     );
   }
 
@@ -157,20 +147,19 @@ function AdminDashboard() {
   }
 
   const pendingBookings = bookings.filter(
-    (booking) => booking.status === "pending"
+    (booking) => booking.status === "pending",
   ).length;
 
   const confirmedBookings = bookings.filter(
-    (booking) => booking.status === "confirmed"
+    (booking) => booking.status === "confirmed",
   ).length;
 
   const cancelledBookings = bookings.filter(
-    (booking) => booking.status === "cancelled"
+    (booking) => booking.status === "cancelled",
   ).length;
 
   return (
     <div className="min-h-screen bg-[#F5FAFA] p-6">
-
       {/* Header */}
       <header className="mb-8 flex flex-wrap items-center justify-between gap-4">
         <div>
@@ -198,7 +187,6 @@ function AdminDashboard() {
 
       {/* Booking Statistics */}
       <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-
         <div className="rounded-xl border border-[#DEE3E3] bg-white p-6 shadow-sm">
           <CalendarCheck className="mb-4 text-[#00515A]" size={28} />
           <p className="text-sm text-gray-500">Total Bookings</p>
@@ -230,35 +218,24 @@ function AdminDashboard() {
             {bookingsLoading ? "..." : cancelledBookings}
           </h2>
         </div>
-
       </div>
 
       {/* Booking Management */}
       <section className="mt-8 rounded-xl border border-[#DEE3E3] bg-white p-6">
-        <h2 className="text-xl font-bold text-[#00515A]">
-          Booking Management
-        </h2>
+        <h2 className="text-xl font-bold text-[#00515A]">Booking Management</h2>
 
         <p className="mt-2 text-sm text-gray-500">
           View and manage booking requests submitted by customers.
         </p>
 
         {bookingsLoading && (
-          <p className="mt-6 text-gray-500">
-            Loading bookings...
-          </p>
+          <p className="mt-6 text-gray-500">Loading bookings...</p>
         )}
 
-        {bookingsError && (
-          <p className="mt-6 text-red-600">
-            {bookingsError}
-          </p>
-        )}
+        {bookingsError && <p className="mt-6 text-red-600">{bookingsError}</p>}
 
         {!bookingsLoading && !bookingsError && bookings.length === 0 && (
-          <p className="mt-6 text-gray-500">
-            No customer bookings found.
-          </p>
+          <p className="mt-6 text-gray-500">No customer bookings found.</p>
         )}
 
         <div className="mt-6 space-y-5">
@@ -317,9 +294,7 @@ function AdminDashboard() {
               {booking.status === "pending" && (
                 <div className="mt-5 flex flex-wrap gap-3">
                   <button
-                    onClick={() =>
-                      handleBookingStatus(booking, "confirmed")
-                    }
+                    onClick={() => handleBookingStatus(booking, "confirmed")}
                     disabled={processingBookingId === booking.id}
                     className="rounded-lg bg-green-600 px-5 py-2 text-sm font-semibold text-white hover:bg-green-700 disabled:opacity-50"
                   >
@@ -329,9 +304,7 @@ function AdminDashboard() {
                   </button>
 
                   <button
-                    onClick={() =>
-                      handleBookingStatus(booking, "cancelled")
-                    }
+                    onClick={() => handleBookingStatus(booking, "cancelled")}
                     disabled={processingBookingId === booking.id}
                     className="rounded-lg bg-red-600 px-5 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50"
                   >
@@ -350,9 +323,7 @@ function AdminDashboard() {
           Administrator Account
         </h2>
 
-        <p className="mt-3 text-sm text-gray-600">
-          {user.email}
-        </p>
+        <p className="mt-3 text-sm text-gray-600">{user.email}</p>
 
         <p className="mt-2 text-sm font-semibold text-green-700">
           Administrator access verified
@@ -365,7 +336,6 @@ function AdminDashboard() {
       >
         Return to ExploreKE homepage
       </Link>
-
     </div>
   );
 }
